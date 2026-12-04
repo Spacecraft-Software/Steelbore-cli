@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Planning documents live outside this repository: their source is this
+# directory, untracked, and Spacecraft-Software/Docs mirrors them
+# (its sync-docs.sh). Keep them out of every commit here.
+/PRD.md
+/PLAN.md
+/TODO.md
+
+# Rust build output
+/target/
