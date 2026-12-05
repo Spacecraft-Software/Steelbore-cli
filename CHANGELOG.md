@@ -1,0 +1,25 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
+uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Deprecations
+are announced here, in the interface control document and at run time
+(Standard §26.3).
+
+## [Unreleased]
+
+### Added
+
+- Repository foundation: licences and REUSE coverage, the posture files
+  (README, NOTICE, CONTRIBUTING, SECURITY), `AGENTS.md` with the requirement
+  list (SBC-SRS-001 to SBC-SRS-074, draft) and `CLAUDE.md`.
+- Cargo workspace with the `steelbore` binary and the `steelbore-core`
+  library. The binary answers `--version` and `--help` only.
+- Nix flake with the package, a development shell and the toolchain pin.
+- CI: formatting, Clippy, tests, docs, the MSRV build, `cargo audit`,
+  `cargo deny`, REUSE, the Nix build and a CR-byte gate.
