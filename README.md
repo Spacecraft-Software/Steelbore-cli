@@ -106,7 +106,8 @@ The §19.5 tailoring register. A clause not listed here is applied in full.
 ## License
 
 Code is `GPL-3.0-or-later` and documents are `CC-BY-SA-4.0` (Standard
-§4.1.1). The canonical GPL text is the regular file [`LICENSE`](LICENSE), and
+§4.1.1). `SKILL.md` is a skill, which §4.1.1 classes as software, so it
+is `GPL-3.0-or-later`. The canonical GPL text is the regular file [`LICENSE`](LICENSE), and
 `LICENSES/GPL-3.0-or-later.txt` links to it (§4.3).
 
 ## Maintainer

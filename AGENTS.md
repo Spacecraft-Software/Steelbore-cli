@@ -180,7 +180,13 @@ cache is dropped) with `hyperfine`.
 |---|---|---|---|---|---|---|
 | SBC-SRS-038 | When invoked as `steelbore <tool> <args>` for a registered external tool, the `steelbore` binary shall execute `<tool> <args>` with the arguments, stdin, stdout and stderr passed through unchanged. | Each tool keeps its own interface. | NEED-001 | M | T | draft |
 | SBC-SRS-039 | The `steelbore` binary shall exit with the external tool's exit code. | Callers branch on the tool's own codes. | NEED-001; CLI Std §4 | M | T | draft |
-| SBC-SRS-040 | The first release shall register `vacuum`, `mcpctl`, `gitway`, `pathfinder` (with the alias `mjq`), `escapepod`, `gantry` and `engram` as external tools. | These are the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-040 | Release v0.1.0 shall register `vacuum` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-075 | Release v0.1.0 shall register `mcpctl` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-076 | Release v0.1.0 shall register `gitway` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-077 | Release v0.1.0 shall register `pathfinder`, with the alias `mjq`, as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-078 | Release v0.1.0 shall register `escapepod` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-079 | Release v0.1.0 shall register `gantry` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
+| SBC-SRS-080 | Release v0.1.0 shall register `engram` as an external tool. | It is one of the Spacecraft tools in daily use. | NEED-001 | M | D | draft |
 | SBC-SRS-041 | When a registered external tool is not on `PATH`, the `steelbore` binary shall exit with code 127 and a hint naming how the active flavor installs the tool. | POSIX reserves 127 for a missing command. | NEED-001; CLI Std §4 | M | T | draft |
 
 ### Generic commands
@@ -188,22 +194,29 @@ cache is dropped) with `hyperfine`.
 | ID | Requirement | Rationale | Source | Pri | Ver | Status |
 |---|---|---|---|---|---|---|
 | SBC-SRS-042 | `steelbore theme list` shall list every palette in the `steelbore.toml` that the OS installs. | The OS's copy is the palette family this machine renders. | NEED-001; Standard §11.4 | E | T | draft |
-| SBC-SRS-043 | When no `steelbore.toml` is installed, `steelbore theme list` and `steelbore theme get` shall read the copy embedded at build time. | The theme commands keep working on a system with no palette package. | NEED-002; Standard §3.1 | E | T | draft |
+| SBC-SRS-043 | When no `steelbore.toml` is installed, `steelbore theme list` shall read the copy embedded at build time. | The theme commands keep working on a system with no palette package. | NEED-002; Standard §3.1 | E | T | draft |
+| SBC-SRS-081 | When no `steelbore.toml` is installed, `steelbore theme get` shall read the copy embedded at build time. | The theme commands keep working on a system with no palette package. | NEED-002; Standard §3.1 | E | T | draft |
 | SBC-SRS-044 | In human mode, `steelbore theme get <slug>` shall render a swatch for each role token of the palette. | A swatch shows what a slug looks like before switching to it. | NEED-001 | E | T | draft |
 | SBC-SRS-045 | `steelbore theme now <slug>` shall write the slug as the `active` key of the per-user declaration file of Standard §11.6.4. | A per-user switch needs no rebuild and no privilege. | Standard §11.6.4 | E | T | draft |
 | SBC-SRS-046 | `steelbore theme now --clear` shall remove the per-user declaration file. | The user can return to the system-wide theme. | Standard §11.6.4 | E | T | draft |
-| SBC-SRS-047 | On Bravais, `theme set <slug>` shall rewrite `theme.nix` and exit without rebuilding. | A rebuild takes minutes and stays the user's decision (maintainer decision, 2026-12-04). | NEED-002 | E | T | draft |
+| SBC-SRS-047 | On Bravais, `theme set <slug>` shall rewrite `theme.nix` and, unless `--rebuild` is given, exit without rebuilding. | A rebuild takes minutes and stays the user's decision (maintainer decision, 2026-12-04). | NEED-002 | E | T | draft |
 | SBC-SRS-048 | After `theme set` rewrites the theme, the provider shall print a suggestion to rebuild. | The change has no effect until the next rebuild. | NEED-002 | E | T | draft |
 | SBC-SRS-049 | When stdin and stdout are terminals and no agent is detected, `theme set` shall offer to run the rebuild. | A person at a terminal can accept in one key. | NEED-002 | E | T | draft |
 | SBC-SRS-050 | When `--rebuild` is given, `theme set` shall run the rebuild without asking. | Scripts and agents need a non-interactive path. | NEED-003 | E | T | draft |
-| SBC-SRS-051 | When an agent is detected or stdin is not a terminal, `theme set` shall not prompt. | A prompt would hang an agent or a script. | NEED-003; CLI Std §5 | M | T | draft |
+| SBC-SRS-051 | When an agent is detected, or stdin or stdout is not a terminal, `theme set` shall not prompt. | A prompt would hang an agent or a script. | NEED-003; CLI Std §5 | M | T | draft |
 | SBC-SRS-052 | `steelbore caffeine enable` shall inhibit idle blanking and locking in Niri, LeftWM, Plasma, COSMIC and GNOME sessions. | These are the sessions Bravais ships. | NEED-004 | E | D | draft |
 | SBC-SRS-053 | `steelbore caffeine` shall keep its state in the runtime state file that `steelbore-caffeine` uses. | The bars read that file to draw the indicator. | NEED-004 | E | T | draft |
+| SBC-SRS-096 | `steelbore caffeine disable` shall end the idle inhibition that `caffeine enable` started. | It is the other half of today's toggle. | NEED-004 | E | D | draft |
+| SBC-SRS-097 | `steelbore caffeine toggle` shall enable caffeine when it is off and disable it when it is on. | Keybindings bind the toggle today. | NEED-004 | E | T | draft |
+| SBC-SRS-098 | `steelbore caffeine get` shall report whether caffeine is on. | Bars poll the state to draw the indicator. | NEED-004 | E | T | draft |
 | SBC-SRS-054 | `steelbore game list` shall list every registry entry of kind `game`. | The flavor's packaging decides which games exist. | NEED-001 | E | T | draft |
 | SBC-SRS-055 | `steelbore game play <name>` shall launch the game that the registry entry names. | One verb replaces the `play-*` launchers. | NEED-001; NEED-004 | E | T | draft |
-| SBC-SRS-056 | `steelbore version` shall report the OS name, flavor, release and codename from the flavor's version record. | The flavor, not `steelbore`, knows its own release. | NEED-001; NEED-002 | E | T | draft |
+| SBC-SRS-056 | `steelbore version` shall report the OS name, flavor, release and codename that the flavor manifest's `[version]` table names. | The flavor, not `steelbore`, knows its own release. | NEED-001; NEED-002 | E | T | draft |
 | SBC-SRS-057 | In human mode, `steelbore version` shall show the Steelbore banner. | It replaces the banner command that prints it today. | NEED-004 | E | T | draft |
-| SBC-SRS-058 | `steelbore shell suggest`, `rewrite`, `reference` and `env` shall produce the output that `bravais-cli` produces for the same input. | Callers of `bravais-cli` move without a change in behaviour. | NEED-004 | E | T | draft |
+| SBC-SRS-058 | `steelbore shell suggest` shall produce the output that `bravais-cli suggest` produces for the same input. | Callers of `bravais-cli` move without a change in behaviour. | NEED-004 | E | T | draft |
+| SBC-SRS-082 | `steelbore shell rewrite` shall produce the output that `bravais-cli rewrite` produces for the same input. | Callers of `bravais-cli` move without a change in behaviour. | NEED-004 | E | T | draft |
+| SBC-SRS-083 | `steelbore shell reference` shall produce the output that `bravais-cli reference` produces for the same input. | Callers of `bravais-cli` move without a change in behaviour. | NEED-004 | E | T | draft |
+| SBC-SRS-084 | `steelbore shell env` shall produce the output that `bravais-cli env` produces for the same input. | Callers of `bravais-cli` move without a change in behaviour. | NEED-004 | E | T | draft |
 | SBC-SRS-059 | The command mapping table behind `steelbore shell` shall have one source, shared with the `spacecraft-cli-preference` skill. | Two copies of one table drift apart. | NEED-001 | E | I | draft |
 
 ### MCP
@@ -215,7 +228,10 @@ cache is dropped) with `hyperfine`.
 | SBC-SRS-062 | `command_run` shall refuse every command whose manifest marks it `privileged`. | Privilege stays behind the privilege helper's own prompt, which keeps this surface out of Category A. | NEED-003; Standard §19.1 | M | T | draft |
 | SBC-SRS-063 | `command_run` shall run a command whose manifest marks it `mutates` without `--dry-run` only when the call carries `confirm: true`. | An agent states its intent before it changes state. | NEED-003 | M | T | draft |
 | SBC-SRS-064 | When a `mutates` command that accepts `--dry-run` is called without `confirm: true`, `command_run` shall run it with `--dry-run`. | The agent sees what would change instead of a bare refusal. | NEED-003; CLI Std §2 | M | T | draft |
-| SBC-SRS-065 | When invoked as `bravais-cli mcp`, the `steelbore` binary shall serve the MCP tools that `bravais-cli mcp` serves today: `env`, `reference` and `rewrite`. | MCP hosts registered against `bravais-cli` keep working until re-registered. | NEED-004 | E | T | draft |
+| SBC-SRS-099 | When a `mutates` command that does not accept `--dry-run` is called without `confirm: true`, `command_run` shall refuse it with a hint to repeat the call with `confirm: true`. | The agent learns how to proceed instead of guessing. | NEED-003; CLI Std §4 | M | T | draft |
+| SBC-SRS-065 | When invoked as `bravais-cli mcp`, the `steelbore` binary shall serve the MCP tool `env` that `bravais-cli mcp` serves today. | MCP hosts registered against `bravais-cli` keep working until re-registered. | NEED-004 | E | T | draft |
+| SBC-SRS-085 | When invoked as `bravais-cli mcp`, the `steelbore` binary shall serve the MCP tool `reference` that `bravais-cli mcp` serves today. | MCP hosts registered against `bravais-cli` keep working until re-registered. | NEED-004 | E | T | draft |
+| SBC-SRS-086 | When invoked as `bravais-cli mcp`, the `steelbore` binary shall serve the MCP tool `rewrite` that `bravais-cli mcp` serves today. | MCP hosts registered against `bravais-cli` keep working until re-registered. | NEED-004 | E | T | draft |
 
 ### Bravais integration
 
@@ -232,7 +248,16 @@ cache is dropped) with `hyperfine`.
 
 | ID | Requirement | Rationale | Source | Pri | Ver | Status |
 |---|---|---|---|---|---|---|
-| SBC-SRS-072 | The `steelbore` binary shall provide each `steelbore-*` session helper (Bluetooth, Wi-Fi, airplane mode, layout, OSD, keyboard light, keyring check, keyring unlock, X idle, su guard) as a hidden subcommand reached by the helper's existing name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-072 | The `steelbore` binary shall provide the Bluetooth session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-087 | The `steelbore` binary shall provide the Wi-Fi session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-088 | The `steelbore` binary shall provide the airplane-mode session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-089 | The `steelbore` binary shall provide the layout session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-090 | The `steelbore` binary shall provide the OSD session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-091 | The `steelbore` binary shall provide the keyboard-light session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-092 | The `steelbore` binary shall provide the keyring-check session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-093 | The `steelbore` binary shall provide the keyring-unlock session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-094 | The `steelbore` binary shall provide the X idle session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
+| SBC-SRS-095 | The `steelbore` binary shall provide the su guard session helper as a hidden subcommand reached by the helper's existing `steelbore-*` name. | One Rust binary replaces a set of shell scripts. | NEED-004 | E | T | draft |
 | SBC-SRS-073 | Each session-helper invocation shall complete within 10 ms of process start on the reference machine. | Bars run helpers every few seconds. | NEED-005; Standard §22 | E | T | draft |
 | SBC-SRS-074 | `steelbore command list` shall complete within 50 ms of process start on the reference machine. | It is the command people run to look something up. | NEED-005; Standard §22 | E | T | draft |
 

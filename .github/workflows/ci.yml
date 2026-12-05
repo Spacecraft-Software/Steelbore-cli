@@ -8,6 +8,8 @@
 #   RUST_TOOLCHAIN is the rustc that flake.lock's nixpkgs provides, so CI and
 #     `nix develop` compile with one compiler. Bump it with flake.lock.
 #   RUST_MSRV is `rust-version` in Cargo.toml; the msrv job checks they agree.
+# Every action is pinned to a full commit SHA (the comment names the ref it
+# was taken from); bump them deliberately, never by tag.
 # Every cargo step runs --locked: Cargo.lock is the baseline. Nothing here
 # sets an optimisation level in RUSTFLAGS, so tests keep overflow checks and
 # debug assertions on (Standard §3.2.2; the canary tests fail otherwise).
@@ -32,8 +34,8 @@ jobs:
     name: fmt · clippy · test · doc
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-12-05
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
@@ -52,10 +54,10 @@ jobs:
     name: MSRV build and test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
       - name: rust-version in Cargo.toml is the MSRV this job tests
-        run: grep -q "^rust-version = \"${RUST_MSRV%.0}\"" Cargo.toml
-      - uses: dtolnay/rust-toolchain@master
+        run: grep -q "^rust-version = \"${RUST_MSRV%.*}\"$" Cargo.toml
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-12-05
         with:
           toolchain: ${{ env.RUST_MSRV }}
       - run: cargo test --workspace --locked
@@ -64,8 +66,8 @@ jobs:
     name: audit · deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2, 2026-12-05
         with:
           tool: cargo-audit,cargo-deny
       - name: cargo audit
@@ -77,14 +79,14 @@ jobs:
     name: REUSE compliance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: fsfe/reuse-action@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
 
   skill:
     name: SKILL.md description cap (§5.6)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
       # Measures the description as a loader renders it: a folded scalar's
       # lines joined by single spaces. The cap is 1000 characters.
       - name: Description is at most 1000 rendered characters
@@ -106,8 +108,8 @@ jobs:
     name: nix build · flake check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590 # main, 2026-12-05
       # Builds packages.default, whose check phase runs the test suite in the
       # dev profile (packaging/default.nix), and evaluates the dev shell.
       - name: Flake check

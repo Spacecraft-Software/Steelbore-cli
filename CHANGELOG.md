@@ -17,7 +17,7 @@ are announced here, in the interface control document and at run time
 
 - Repository foundation: licences and REUSE coverage, the posture files
   (README, NOTICE, CONTRIBUTING, SECURITY), `AGENTS.md` with the requirement
-  list (SBC-SRS-001 to SBC-SRS-074, draft) and `CLAUDE.md`.
+  list (SBC-SRS-001 to SBC-SRS-099, draft) and `CLAUDE.md`.
 - Cargo workspace with the `steelbore` binary and the `steelbore-core`
   library. The binary answers `--version` and `--help` only.
 - Nix flake with the package, a development shell and the toolchain pin.
