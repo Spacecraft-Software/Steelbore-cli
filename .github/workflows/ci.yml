@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# CI for Steelbore CLI (PLAN P-008). The CR-byte gate is its own workflow,
+# text-file-format.yml (Standard §6.5).
+#
+# Toolchain: two pins, two figures (Standard §24.2).
+#   RUST_TOOLCHAIN is the rustc that flake.lock's nixpkgs provides, so CI and
+#     `nix develop` compile with one compiler. Bump it with flake.lock.
+#   RUST_MSRV is `rust-version` in Cargo.toml; the msrv job checks they agree.
+# Every action is pinned to a full commit SHA (the comment names the ref it
+# was taken from); bump them deliberately, never by tag.
+# Every cargo step runs --locked: Cargo.lock is the baseline. Nothing here
+# sets an optimisation level in RUSTFLAGS, so tests keep overflow checks and
+# debug assertions on (Standard §3.2.2; the canary tests fail otherwise).
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.99.1"
+  RUST_MSRV: "1.88.0"
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: fmt · clippy · test · doc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-12-05
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Docs
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
+  msrv:
+    name: MSRV build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - name: rust-version in Cargo.toml is the MSRV this job tests
+        run: grep -q "^rust-version = \"${RUST_MSRV%.*}\"$" Cargo.toml
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-12-05
+        with:
+          toolchain: ${{ env.RUST_MSRV }}
+      - run: cargo test --workspace --locked
+
+  supply-chain:
+    name: audit · deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2, 2026-12-05
+        with:
+          tool: cargo-audit,cargo-deny
+      - name: cargo audit
+        run: cargo audit
+      - name: cargo deny
+        run: cargo deny check
+
+  reuse:
+    name: REUSE compliance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+
+  skill:
+    name: SKILL.md description cap (§5.6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      # Measures the description as a loader renders it: a folded scalar's
+      # lines joined by single spaces. The cap is 1000 characters.
+      - name: Description is at most 1000 rendered characters
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          text = open("SKILL.md", encoding="utf-8").read()
+          front = text.split("---", 2)[1]
+          m = re.search(r"^description: >-\n((?:  .*\n?)+)", front, re.M)
+          if not m:
+              sys.exit("::error::SKILL.md has no folded `description: >-`")
+          rendered = " ".join(l.strip() for l in m.group(1).splitlines())
+          print(f"description: {len(rendered)} characters")
+          if len(rendered) > 1000:
+              sys.exit("::error::SKILL.md description exceeds 1000 characters")
+          PY
+
+  nix:
+    name: nix build · flake check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590 # main, 2026-12-05
+      # Builds packages.default, whose check phase runs the test suite in the
+      # dev profile (packaging/default.nix), and evaluates the dev shell.
+      - name: Flake check
+        run: nix flake check --print-build-logs
+      - name: Nix formatting
+        run: nix fmt -- --check flake.nix packaging/default.nix
+      - name: Smoke-test the built binary
+        run: |
+          nix build --print-build-logs
+          ./result/bin/steelbore --version

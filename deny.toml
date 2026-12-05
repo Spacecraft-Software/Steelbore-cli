@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# cargo-deny policy: Standard §3.3 (dependency auditing), §4.2 (licences
+# compatible with GPL-3.0-or-later) and §24.2 (audited before adoption, gating
+# CI). The full feature graph is evaluated, not only the defaults.
+
+[graph]
+all-features = true
+
+[licenses]
+# Empty while the workspace has no dependencies. Widen it only as a
+# dependency lands (`cargo deny list`), never ahead, and only with licences
+# compatible with GPL-3.0-or-later.
+allow = []
+# The workspace crates are unpublished (`publish = false`); accept their own
+# licence.
+private = { ignore = true }
+
+[advisories]
+yanked = "deny"
+# Every ignore carries a per-advisory reason.
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+# Standard §14.5: never time 0.1.x.
+[[bans.deny]]
+name = "time"
+version = "<0.2"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
