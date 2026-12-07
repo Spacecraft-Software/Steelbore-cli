@@ -193,8 +193,9 @@ fn emit_text(text: &str) -> ExitStatus {
 }
 
 /// Reports a panic as an `INTERNAL_ERROR` in the caller's format before the
-/// process aborts (CLI Standard exit-codes §5). The release profile aborts on
-/// panic, so the hook is the last code that runs. Unit tests leave the
+/// process exits (CLI Standard exit-codes §5), then exits with the code the
+/// report names, so the status matches `error.exit_code` in every profile
+/// (without the exit, release would die of SIGABRT and dev would exit 101). Unit tests leave the
 /// default hook in place: a test's own expected panic is not a report.
 fn install_panic_report(out: Output, command: String) {
     std::panic::set_hook(Box::new(move |info| {
@@ -209,6 +210,7 @@ fn install_panic_report(out: Output, command: String) {
             "https://github.com/Spacecraft-Software/Steelbore-cli/issues",
         );
         let _ = err.write(&out, &mut io::stderr().lock());
+        std::process::exit(i32::from(err.exit_code.code()));
     }));
 }
 

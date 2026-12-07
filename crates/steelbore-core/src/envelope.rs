@@ -195,16 +195,22 @@ fn select_fields(data: &mut Value, fields: &[String]) -> Result<(), RenderError>
     }
     // An empty list has no records to check a field against.
     let empty = matches!(data, Value::Array(items) if items.is_empty());
-    let mut seen = vec![false; fields.len()];
+    // A repeated name selects its field once; duplicates are dropped, so
+    // `--fields a,a` is `--fields a`, not an unknown field.
+    let mut wanted: Vec<&str> = Vec::with_capacity(fields.len());
+    for name in fields {
+        if !wanted.contains(&name.as_str()) {
+            wanted.push(name);
+        }
+    }
+    let mut seen = vec![false; wanted.len()];
     let mut narrow = |record: &mut Value| {
         if let Value::Object(map) = record {
             let mut kept = Map::new();
-            for (i, name) in fields.iter().enumerate() {
-                if let Some(v) = map.remove(name) {
-                    kept.insert(name.clone(), v);
-                    if let Some(s) = seen.get_mut(i) {
-                        *s = true;
-                    }
+            for (name, found) in wanted.iter().zip(seen.iter_mut()) {
+                if let Some(v) = map.remove(*name) {
+                    kept.insert((*name).to_owned(), v);
+                    *found = true;
                 }
             }
             *map = kept;
@@ -214,8 +220,8 @@ fn select_fields(data: &mut Value, fields: &[String]) -> Result<(), RenderError>
         Value::Array(items) => items.iter_mut().for_each(&mut narrow),
         other => narrow(other),
     }
-    match fields.iter().zip(&seen).find(|(_, s)| !**s) {
-        Some((name, _)) if !empty => Err(RenderError::UnknownField(name.clone())),
+    match wanted.iter().zip(&seen).find(|(_, found)| !**found) {
+        Some((name, _)) if !empty => Err(RenderError::UnknownField((*name).to_owned())),
         _ => Ok(()),
     }
 }

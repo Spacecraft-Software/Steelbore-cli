@@ -203,7 +203,9 @@ fn color_allowed(choice: ColorChoice, env: &Environment, dumb: bool) -> bool {
         ColorChoice::Never => false,
         ColorChoice::Always => true,
         ColorChoice::Auto => {
-            if env.is_set("FORCE_COLOR") {
+            // FORCE_COLOR is truthy, not presence-based: `FORCE_COLOR=0`
+            // means off, as in Node.js and chalk.
+            if env.is_truthy("FORCE_COLOR") {
                 true
             } else if env.is_set("NO_COLOR") || env.var("CLICOLOR") == Some("0") || dumb {
                 false
@@ -293,6 +295,19 @@ mod tests {
             ..OutputFlags::default()
         };
         assert!(!resolve(never, &tty).color);
+        // FORCE_COLOR=0 is off, so NO_COLOR still wins over it.
+        let forced_off = tty
+            .clone()
+            .with_var("NO_COLOR", "1")
+            .with_var("FORCE_COLOR", "0");
+        assert!(!resolve(OutputFlags::default(), &forced_off).color);
+        assert!(
+            resolve(
+                OutputFlags::default(),
+                &tty.clone().with_var("FORCE_COLOR", "1")
+            )
+            .color
+        );
         // NO_COLOR is presence-based too: an empty value does not count.
         assert!(resolve(OutputFlags::default(), &tty.with_var("NO_COLOR", "")).color);
     }
