@@ -10,3 +10,4 @@
 
 # Rust build output
 /target/
+/result
