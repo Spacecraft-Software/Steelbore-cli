@@ -196,17 +196,18 @@ impl Output {
     }
 }
 
-/// Colour precedence: the flag, then `FORCE_COLOR`, `NO_COLOR`,
+/// Colour precedence: the flag, then `FORCE_COLOR` (on or off), `NO_COLOR`,
 /// `CLICOLOR=0` and `TERM=dumb`, then whether stdout is a terminal.
 fn color_allowed(choice: ColorChoice, env: &Environment, dumb: bool) -> bool {
     match choice {
         ColorChoice::Never => false,
         ColorChoice::Always => true,
         ColorChoice::Auto => {
-            // FORCE_COLOR is truthy, not presence-based: `FORCE_COLOR=0`
-            // means off, as in Node.js and chalk.
-            if env.is_truthy("FORCE_COLOR") {
-                true
+            // FORCE_COLOR carries a value, as in Node.js and chalk: a truthy
+            // one forces colour on, and `0` or `false` forces it off even at
+            // a terminal. An empty value is ignored.
+            if env.is_set("FORCE_COLOR") {
+                env.is_truthy("FORCE_COLOR")
             } else if env.is_set("NO_COLOR") || env.var("CLICOLOR") == Some("0") || dumb {
                 false
             } else {
@@ -305,6 +306,14 @@ mod tests {
             resolve(
                 OutputFlags::default(),
                 &tty.clone().with_var("FORCE_COLOR", "1")
+            )
+            .color
+        );
+        // FORCE_COLOR=0 turns colour off at a terminal on its own.
+        assert!(
+            !resolve(
+                OutputFlags::default(),
+                &tty.clone().with_var("FORCE_COLOR", "0")
             )
             .color
         );
