@@ -18,7 +18,7 @@
 //! # Examples
 //!
 //! ```
-//! assert!(steelbore_core::MAINTAINER.contains("Mohamed Hammad"));
+//! assert_eq!(steelbore_core::MAINTAINER, env!("CARGO_PKG_AUTHORS"));
 //! ```
 
 /// Version of the workspace, taken from the workspace manifest.

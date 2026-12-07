@@ -50,8 +50,11 @@ welcome within the bounds below.
 
    ```sh
    rustup toolchain install 1.88.0 --profile minimal
-   cargo +1.88.0 test --workspace --locked
+   rustup run 1.88.0 cargo test --workspace --locked
    ```
+
+   Run it outside `nix develop`: the dev shell's `cargo` is not rustup's
+   proxy, so it cannot switch toolchains.
 
    On NixOS a rustup toolchain does not run (it expects an FHS dynamic
    loader); leave the MSRV test to CI's `msrv` job there and say so in the

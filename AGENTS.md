@@ -46,8 +46,8 @@ installs the same version by number (`RUST_TOOLCHAIN` in
 - Nix formatting: `nix fmt -- --check flake.nix packaging/default.nix`
 - Skill description cap: `python3 scripts/check-skill-description.py`
 - Smoke test: `nix build && ./result/bin/steelbore --version`
-- MSRV: `cargo +1.88.0 test --workspace --locked` (rustup, off NixOS; see
-  `CONTRIBUTING.md`)
+- MSRV: `rustup run 1.88.0 cargo test --workspace --locked`, outside the
+  dev shell and off NixOS (see `CONTRIBUTING.md`)
 
 CI runs every one of these on each pull request, plus a CR-byte gate
 (`.github/workflows/text-file-format.yml`, Standard §6.5).
@@ -80,9 +80,11 @@ completes it.
   processes in parallel (Standard §3.2).
 - The argv[0] session-helper path loads neither the registry nor the palette
   data it does not need; it has a 10 ms budget (SBC-SRS-073).
-- The project identity (`--version`, the envelope's `tool` and `version`)
-  comes from the workspace manifest through `steelbore-core`; it is never
-  retyped.
+- The project identity comes from the manifests and is never retyped: the
+  version, maintainer and URL from the workspace manifest through
+  `steelbore-core`, and the tool name from the binary's package name, which
+  the binary passes to `steelbore-core` wherever core reports it (an
+  `argv[0]` provider such as `bravais` reports its own name the same way).
 - Every crate carries the overflow-check canary test (Standard §3.2.2).
 
 ## Forbidden patterns

@@ -4,8 +4,8 @@
 """Fails when SKILL.md's description exceeds 1000 rendered characters (§5.6).
 
 Measures the description as a loader renders it: a folded scalar's lines
-joined by single spaces. The block runs through blank lines, which keep a
-paragraph break in a folded scalar, up to the next top-level key.
+joined by single spaces, and each blank line kept as a newline. The block
+runs through blank lines up to the next top-level key.
 CI and contributors run this same file.
 """
 import re
@@ -19,7 +19,19 @@ m = re.search(r"^description: >-\n((?:(?:  .*)?\n)+)", front, re.M)
 if not m:
     sys.exit("::error::SKILL.md has no folded `description: >-`")
 lines = [l.strip() for l in m.group(1).splitlines()]
-rendered = " ".join(l for l in lines if l)
+# Fold as YAML does: a break between two text lines becomes a space; a run
+# of n blank lines becomes n newlines and swallows the break before it.
+parts = []
+blanks = 0
+for line in lines:
+    if not line:
+        blanks += 1
+        continue
+    if parts:
+        parts.append("\n" * blanks if blanks else " ")
+    parts.append(line)
+    blanks = 0
+rendered = "".join(parts)
 print(f"description: {len(rendered)} characters")
 if len(rendered) > CAP:
     sys.exit(f"::error::SKILL.md description exceeds {CAP} characters")
