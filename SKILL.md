@@ -21,15 +21,23 @@ Software Dual-Mode Self-Documenting CLI Standard v1.1.0.
 
 ## Status
 
-Pre-release (plan milestone M0). The binary answers only:
+Pre-release (plan milestone M1). The binary answers only:
 
 | Command | Purpose | Mutates? |
 |---------|---------|----------|
-| `steelbore --version` | Version, maintainer line and project URL | no |
-| `steelbore --help` | Usage | no |
+| `steelbore --version` | Version as data; maintainer and project URL in the metadata | no |
+| `steelbore --help` | Usage, with examples | no |
 
-Any other input exits `2` (usage error) with an `[ERROR]` line and a `hint:`
-line on stderr; stdout stays empty.
+Every global flag of the CLI Standard is accepted: `--json`,
+`--format json|jsonl|yaml|csv|explore`, `--fields`, `--dry-run`,
+`-v`/`-q`, `--color`/`--no-color`, `--absolute-time`, `-0`/`--print0`,
+`--yes`/`--force`, plus `--accessible`.
+
+Results go to stdout as `{"metadata":{…},"data":…}`. A failure writes one
+line `{"error":{"code","exit_code","message","hint","timestamp","command"}}`
+to stderr (in machine mode) and exits with the CLI Standard code: `2` for a
+usage error, `3` for not found. Run the `hint` as the next step. Any command
+name exits `2` until commands land.
 
 ## Planned surface
 
@@ -49,6 +57,7 @@ Do not call these yet; they are listed so an agent knows what is coming.
 
 ## Agent environment
 
-`AI_AGENT` or `AGENT` set to any non-empty value, or a truthy `CI`, will
-select JSON output with no colour and no prompt once output modes land,
-unless a format flag is given.
+`AI_AGENT` or `AGENT` set to any non-empty value, or a truthy `CI`, selects
+JSON output with no colour and no prompt, unless a format flag is given.
+Piped stdout also selects JSON. `--format explore` never opens a screen for
+an agent: it writes JSON and a `TUI_FALLBACK` warning on stderr.

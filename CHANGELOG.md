@@ -21,6 +21,16 @@ are announced here, in the interface control document and at run time
 - Cargo workspace with the `steelbore` binary and the `steelbore-core`
   library. The binary answers `--version` and `--help` only.
 - Nix flake with the package, a development shell and the toolchain pin.
+- CLI Standard plumbing (PLAN M1): every §3 global flag; the §5 output-mode
+  cascade with presence-based agent detection and a truthy `CI`; the §6
+  envelope in `json`, `jsonl`, `yaml` and `csv`, with `--fields` and
+  `--print0`; the §4 exit codes and a structured error with a `hint` on
+  stderr; `[ERROR]`/`[WARN]`/`[OK]`/`[INFO]` tags that `NO_COLOR` and
+  `--no-color` leave uncoloured; `--accessible` and `SPACECRAFT_A11Y`;
+  `steelbore-<name>` link dispatch. `--format explore` falls back to JSON
+  with a warning until a command has an explorer view.
+- `--version` writes the envelope with the maintainer and project URL in
+  its metadata when output is for a program.
 - CI: formatting, Clippy, tests, docs, the MSRV build, `cargo audit`,
   `cargo deny`, REUSE, the Nix build and a CR-byte gate.
 

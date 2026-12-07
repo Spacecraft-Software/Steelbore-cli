@@ -56,8 +56,8 @@ CI runs every one of these on each pull request, plus a CR-byte gate
 
 | Path | Role |
 |---|---|
-| `crates/steelbore` | The binary: argument handling and dispatch only |
-| `crates/steelbore-core` | Everything the binary decides, testable without a process: identity today; output modes, the envelope, exit codes, the registry and flavor detection as the plan lands |
+| `crates/steelbore` | The binary: the clap surface of the CLI Standard §3 global flags (`cli.rs`) and dispatch (`main.rs`) only |
+| `crates/steelbore-core` | Everything the binary decides, testable without a process: `env` (the captured environment), `mode` (output-mode cascade, colour, accessible mode, severity floor), `envelope` (the §6 envelope and every `--format`), `error` and `exit` (structured errors, exit codes), `diagnostic` (severity tags), `multicall` (`steelbore-<name>` links), `time`. The registry and flavor detection join it as the plan lands |
 | `packaging/default.nix` | The Nix package; the flake builds it. `guix.scm` and `PKGBUILD` join it before v0.1 (Standard §5.5) |
 | `flake.nix` | Package, dev shell, checks; the toolchain pin |
 | `deny.toml`, `clippy.toml` | Supply-chain policy and test-only lint relaxations |
@@ -86,6 +86,12 @@ completes it.
   the binary passes to `steelbore-core` wherever core reports it (an
   `argv[0]` provider such as `bravais` reports its own name the same way).
 - Every crate carries the overflow-check canary test (Standard §3.2.2).
+- Every decision reads the environment through `steelbore_core::Environment`,
+  captured once in `main`; nothing below `main` calls `std::env::var` or
+  `isatty`, so tests drive each decision without touching the process.
+- stdout carries the result and nothing else. Every diagnostic and error goes
+  to stderr through `Diagnostic` or `AppError`, which pick the line format
+  from the resolved `Output`.
 
 ## Forbidden patterns
 

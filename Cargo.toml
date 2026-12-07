@@ -24,6 +24,17 @@ publish = false
 
 [workspace.dependencies]
 steelbore-core = { path = "crates/steelbore-core" }
+# Each is audited before adoption (Standard §3.3; `cargo audit`, `cargo deny`).
+# Argument parsing (CLI Standard §3 global flags); no default features
+# beyond what the help and error output need.
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# The §6 envelope and the structured error (CLI Standard §1 rule 6).
+serde = { version = "1.0", features = ["derive"] }
+# preserve_order: the envelope reads metadata first, and --fields keeps the
+# order the caller gave.
+serde_json = { version = "1.0", features = ["preserve_order"] }
+# ISO 8601 UTC timestamps with the Z suffix (Standard §14).
+jiff = { version = "1.1", default-features = false, features = ["std"] }
 
 # Compiler and Clippy lints: Microsoft Pragmatic Rust Guidelines,
 # M-STATIC-VERIFICATION, plus the Standard §3.1 bans below.
