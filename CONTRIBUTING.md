@@ -45,16 +45,17 @@ welcome within the bounds below.
    agent sees: flags, output modes, exit codes, errors.
 4. **Run every gate locally** (`nix develop`, then the commands in
    `AGENTS.md`). PRs that do not pass CI are not reviewed. The dev shell
-   carries the pinned compiler and Python, but not the MSRV compiler; for
-   the MSRV test install it once with rustup and run the suite with it:
+   carries the pinned compiler and Python, but not the MSRV compiler. On a
+   distribution where rustup toolchains run, run the MSRV test with one:
 
    ```sh
    rustup toolchain install 1.88.0 --profile minimal
    cargo +1.88.0 test --workspace --locked
    ```
 
-   Without rustup, leave the MSRV test to CI's `msrv` job and say so in
-   the PR.
+   On NixOS a rustup toolchain does not run (it expects an FHS dynamic
+   loader); leave the MSRV test to CI's `msrv` job there and say so in the
+   PR.
 5. **Sign your commits** with an SSH or GPG key registered on GitHub, so they
    show as Verified. A DCO `Signed-off-by:` line is welcome, but it does not
    replace the signature.

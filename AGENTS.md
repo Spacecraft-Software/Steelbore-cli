@@ -46,7 +46,7 @@ installs the same version by number (`RUST_TOOLCHAIN` in
 - Nix formatting: `nix fmt -- --check flake.nix packaging/default.nix`
 - Skill description cap: `python3 scripts/check-skill-description.py`
 - Smoke test: `nix build && ./result/bin/steelbore --version`
-- MSRV: `cargo +1.88.0 test --workspace --locked` (rustup; see
+- MSRV: `cargo +1.88.0 test --workspace --locked` (rustup, off NixOS; see
   `CONTRIBUTING.md`)
 
 CI runs every one of these on each pull request, plus a CR-byte gate
