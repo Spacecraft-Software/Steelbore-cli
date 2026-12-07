@@ -51,6 +51,8 @@
               pkgs.reuse
               pkgs.nixfmt
               pkgs.git
+              # scripts/check-skill-description.py.
+              pkgs.python3
             ];
             # Reproducibility (Standard §25.3): mkShell otherwise bakes the
             # checkout path into every binary's RUNPATH.

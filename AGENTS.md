@@ -44,6 +44,10 @@ installs the same version by number (`RUST_TOOLCHAIN` in
 - Licensing: `reuse lint`
 - Package and flake: `nix flake check` and `nix build`
 - Nix formatting: `nix fmt -- --check flake.nix packaging/default.nix`
+- Skill description cap: `python3 scripts/check-skill-description.py`
+- Smoke test: `nix build && ./result/bin/steelbore --version`
+- MSRV: `cargo +1.88.0 test --workspace --locked` (rustup; see
+  `CONTRIBUTING.md`)
 
 CI runs every one of these on each pull request, plus a CR-byte gate
 (`.github/workflows/text-file-format.yml`, Standard §6.5).
@@ -128,7 +132,7 @@ cache is dropped) with `hyperfine`.
 |---|---|---|---|---|---|---|
 | SBC-SRS-001 | The `steelbore` binary shall accept every global flag that CLI Std §3 defines, with the name, argument and effect that section gives it. | Agents and scripts rely on the same flags across every Spacecraft CLI. | NEED-003; CLI Std §3 | M | T | draft |
 | SBC-SRS-002 | The `steelbore` binary shall choose its output mode by the detection cascade of CLI Std §5. | One rule lets a caller predict the format without passing a flag. | NEED-003; CLI Std §5 | M | T | draft |
-| SBC-SRS-003 | When `AI_AGENT` or `AGENT` is set to a non-empty value and no format flag is given, the `steelbore` binary shall write machine output with no colour and no prompt. | Real harnesses set descriptive values, so detection cannot depend on the value. | NEED-003; CLI Std §5 | M | T | draft |
+| SBC-SRS-003 | When no format flag is given and `AI_AGENT` or `AGENT` is set to a non-empty value, or `CI` is set to a value other than empty, `false` or `0`, the `steelbore` binary shall write machine output with no colour and no prompt. | Real harnesses set descriptive values, so detection cannot depend on the value. | NEED-003; CLI Std §5 | M | T | draft |
 | SBC-SRS-004 | When `--json` is given, each data-returning command shall write its result as one JSON document in the CLI Std §6 envelope. | One envelope lets a caller parse every command the same way. | NEED-003; CLI Std §6 | M | T | draft |
 | SBC-SRS-005 | The `steelbore` binary shall write only payload data to stdout. | Diagnostics on stdout break every pipeline that parses it. | NEED-003; CLI Std §1 | M | T | draft |
 | SBC-SRS-006 | The `steelbore` binary shall write every timestamp it emits as ISO 8601 UTC with the `Z` suffix. | A local or offset time is ambiguous to a machine reader. | Standard §14; CLI Std §1 | M | T | draft |
@@ -199,9 +203,9 @@ cache is dropped) with `hyperfine`.
 | SBC-SRS-044 | In human mode, `steelbore theme get <slug>` shall render a swatch for each role token of the palette. | A swatch shows what a slug looks like before switching to it. | NEED-001 | E | T | draft |
 | SBC-SRS-045 | `steelbore theme now <slug>` shall write the slug as the `active` key of the per-user declaration file of Standard §11.6.4. | A per-user switch needs no rebuild and no privilege. | Standard §11.6.4 | E | T | draft |
 | SBC-SRS-046 | `steelbore theme now --clear` shall remove the per-user declaration file. | The user can return to the system-wide theme. | Standard §11.6.4 | E | T | draft |
-| SBC-SRS-047 | On Bravais, `theme set <slug>` shall rewrite `theme.nix` and, unless `--rebuild` is given, exit without rebuilding. | A rebuild takes minutes and stays the user's decision (maintainer decision, 2026-12-04). | NEED-002 | E | T | draft |
+| SBC-SRS-047 | On Bravais, `theme set <slug>` shall rewrite `theme.nix` and exit without rebuilding, unless `--rebuild` is given (SBC-SRS-050) or the user accepts the offer of SBC-SRS-049. | A rebuild takes minutes and stays the user's decision (maintainer decision, 2026-12-04). | NEED-002 | E | T | draft |
 | SBC-SRS-048 | After `theme set` rewrites the theme, the provider shall print a suggestion to rebuild. | The change has no effect until the next rebuild. | NEED-002 | E | T | draft |
-| SBC-SRS-049 | When stdin and stdout are terminals and no agent is detected, `theme set` shall offer to run the rebuild. | A person at a terminal can accept in one key. | NEED-002 | E | T | draft |
+| SBC-SRS-049 | When stdin and stdout are terminals, no agent is detected and `--rebuild` is not given, `theme set` shall offer to run the rebuild, and shall run it if the user accepts. | A person at a terminal can accept in one key. | NEED-002 | E | T | draft |
 | SBC-SRS-050 | When `--rebuild` is given, `theme set` shall run the rebuild without asking. | Scripts and agents need a non-interactive path. | NEED-003 | E | T | draft |
 | SBC-SRS-051 | When an agent is detected, or stdin or stdout is not a terminal, `theme set` shall not prompt. | A prompt would hang an agent or a script. | NEED-003; CLI Std §5 | M | T | draft |
 | SBC-SRS-052 | `steelbore caffeine enable` shall inhibit idle blanking and locking in Niri, LeftWM, Plasma, COSMIC and GNOME sessions. | These are the sessions Bravais ships. | NEED-004 | E | D | draft |
@@ -239,7 +243,7 @@ cache is dropped) with `hyperfine`.
 |---|---|---|---|---|---|---|
 | SBC-SRS-066 | Bravais shall install `steelbore` system-wide from this repository's flake. | Bravais is the MVP's target system. | NEED-001 | M | D | draft |
 | SBC-SRS-067 | Bravais shall ship a registry entry for each of its own commands. | Its commands become discoverable through `command list`. | NEED-001 | M | I | draft |
-| SBC-SRS-068 | Bravais shall ship a registry entry for each external tool named in SBC-SRS-040. | The tools are fronted where they are installed. | NEED-001 | M | I | draft |
+| SBC-SRS-068 | Bravais shall ship a registry entry for each external tool named in SBC-SRS-040 and SBC-SRS-075 to SBC-SRS-080. | The tools are fronted where they are installed. | NEED-001 | M | I | draft |
 | SBC-SRS-069 | Each shell that Bravais manages shall provide `theme`, `app` and `skills-*` aliases that call `steelbore` or `bravais`. | The short names stay available in every shell, not only Nushell. | NEED-004 | E | T | draft |
 | SBC-SRS-070 | Bravais shall contain no Nushell-only `theme`, `app` or `skills-*` function once the aliases of SBC-SRS-069 exist. | Two implementations of one command drift apart. | NEED-004 | E | I | draft |
 | SBC-SRS-071 | Bravais keybindings and bars shall reach session commands through argv[0] links that keep today's names. | Nothing the user has bound or configured changes. | NEED-004 | E | D | draft |

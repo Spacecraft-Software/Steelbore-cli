@@ -11,7 +11,11 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use steelbore_core::{MAINTAINER, TOOL, VERSION, WEBSITE};
+use steelbore_core::{MAINTAINER, VERSION, WEBSITE};
+
+/// Name of the tool, as `--version` and the JSON envelope report it: this
+/// crate's package name in the workspace manifest.
+const TOOL: &str = env!("CARGO_PKG_NAME");
 
 /// Canonical usage-error exit code (Spacecraft CLI Standard §4).
 const EXIT_USAGE: u8 = 2;

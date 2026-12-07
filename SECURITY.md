@@ -5,9 +5,11 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Security Policy
 
-`steelbore` runs other programs: the flavor's own binary, the external tools
-its registry names and, through its MCP server, commands an AI agent asks for.
-What it may run, with which arguments and with what consent is the main attack
+The current pre-release binary answers only `--help` and `--version`; it
+runs no other program and serves no MCP server. As planned, `steelbore` will
+run other programs: the flavor's own binary, the external tools its registry
+names and, through its MCP server, commands an AI agent asks for. What it may
+run, with which arguments and with what consent will be the main attack
 surface. This is The Steelbore Standard §26.1 statement of how to report a
 finding and what to expect.
 

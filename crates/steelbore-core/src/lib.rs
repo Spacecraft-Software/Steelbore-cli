@@ -11,24 +11,25 @@
 //! `/etc/os-release`.
 //!
 //! Today it carries only the project identity that `--version` reports
-//! (Standard §15.2). The values come from the workspace manifest, so there is
-//! one place to change them.
+//! (Standard §15.2). Every value comes from the workspace manifest, so there
+//! is one place to change it. The tool's name is not here: it is the binary
+//! crate's package name, which only that crate can read.
 //!
 //! # Examples
 //!
 //! ```
-//! assert_eq!(steelbore_core::TOOL, "steelbore");
 //! assert!(steelbore_core::MAINTAINER.contains("Mohamed Hammad"));
 //! ```
-
-/// Name of the tool, as `--version` and the JSON envelope report it.
-pub const TOOL: &str = "steelbore";
 
 /// Version of the workspace, taken from the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Maintainer line that every Spacecraft Software CLI prints with `--version`.
-pub const MAINTAINER: &str = "Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>";
+/// Maintainer line that every Spacecraft Software CLI prints with `--version`,
+/// taken from the workspace manifest's `authors`.
+///
+/// Cargo joins several authors with `:`; the manifest names exactly one, and
+/// a test keeps it that way.
+pub const MAINTAINER: &str = env!("CARGO_PKG_AUTHORS");
 
 /// Project URL, taken from the workspace manifest's `homepage`.
 pub const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
@@ -55,5 +56,10 @@ mod tests {
     fn identity_comes_from_the_manifest() {
         assert_eq!(super::VERSION, env!("CARGO_PKG_VERSION"));
         assert!(super::WEBSITE.starts_with("https://"));
+        assert_eq!(super::MAINTAINER, env!("CARGO_PKG_AUTHORS"));
+        assert!(
+            !super::MAINTAINER.contains(':'),
+            "one maintainer: Cargo joins several authors with ':'"
+        );
     }
 }

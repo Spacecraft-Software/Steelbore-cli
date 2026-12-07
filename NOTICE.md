@@ -21,9 +21,11 @@ merchantability, fitness for a particular purpose, non-infringement, and the
 absence of latent defects. The entire risk as to quality and performance lies
 with the user.
 
-`steelbore` runs other programs on the user's behalf: the flavor's own binary
-and the external tools its registry names. What those programs do is their
-own responsibility, and `steelbore` passes their results through unchanged.
+As planned, `steelbore` will run other programs on the user's behalf: the
+flavor's own binary and the external tools its registry names. What those
+programs do will be their own responsibility, and `steelbore` will pass their
+results through unchanged. The current pre-release binary answers only
+`--help` and `--version`.
 
 ## No Liability
 
@@ -54,7 +56,7 @@ are in `LICENSE` and `LICENSES/`.
 
 Mohamed Hammad &lt;Mohamed.Hammad@SpacecraftSoftware.org&gt;
 Copyright (c) 2026 Mohamed Hammad
-License: GPL-3.0-or-later
+Software license: GPL-3.0-or-later; this document: CC-BY-SA-4.0
 Website: <https://github.com/Spacecraft-Software/Steelbore-cli>
 
 ---
