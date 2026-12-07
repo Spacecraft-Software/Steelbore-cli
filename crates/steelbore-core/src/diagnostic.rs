@@ -174,7 +174,7 @@ mod tests {
             &Environment::empty().with_var("AGENT", "x"),
         );
         let ok = Diagnostic::new(Severity::Ok, "DONE", "done", "steelbore");
-        assert!(written(&ok, agent).is_empty());
+        assert_eq!(written(&ok, agent), "", "below the floor");
         let warn = Diagnostic::new(Severity::Warn, "TUI_FALLBACK", "no explorer", "steelbore");
         assert!(written(&warn, agent).starts_with("{\"diagnostic\":{\"severity\":\"warn\""));
     }

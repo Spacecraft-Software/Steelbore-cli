@@ -167,7 +167,7 @@ fn repeating_a_read_gives_the_same_data() {
 fn unknown_field_is_rejected_with_a_hint() {
     let out = steelbore(&["--version", "--fields", "nope"], &[]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(out.stdout.is_empty());
+    assert!(out.stdout.is_empty(), "stdout carries data only");
     assert_eq!(json(&out.stderr)["error"]["code"], "INVALID_ARGUMENT");
 }
 
