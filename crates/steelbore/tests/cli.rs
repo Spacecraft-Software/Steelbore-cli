@@ -374,6 +374,15 @@ fn completion_prints_a_bare_script_even_through_a_pipe() {
         assert!(text.contains("steelbore __complete --"), "{shell}: {text}");
         assert!(!text.trim_start().starts_with('{'), "{shell} came wrapped");
     }
+    // The fixture registry's broken manifest is still named, on stderr.
+    let out = steelbore(&["completion", "bash"], &[]);
+    let warned = diagnostics(&out.stderr)
+        .iter()
+        .any(|l| l["diagnostic"]["code"] == "MANIFEST_SKIPPED");
+    assert!(warned, "{}", String::from_utf8_lossy(&out.stderr));
+    // `--fields` asks for a result, so a wrong name is refused.
+    let out = steelbore(&["completion", "bash", "--fields", "nope"], &[]);
+    assert_eq!(out.status.code(), Some(2));
     let wrapped = json(&steelbore(&["completion", "bash", "--json"], &[]).stdout);
     assert_eq!(wrapped["data"]["shell"], "bash");
 }
@@ -385,9 +394,11 @@ fn completion_for_ion_is_unavailable() {
     let out = steelbore(&["completion", "ion"], &[]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(out.stdout, b"");
+    let lines = diagnostics(&out.stderr);
+    let error = lines.iter().find(|l| l.get("error").is_some());
     assert_eq!(
-        diagnostics(&out.stderr)[0]["error"]["code"],
-        "FEATURE_UNAVAILABLE"
+        error.map(|l| &l["error"]["code"]),
+        Some(&Value::from("FEATURE_UNAVAILABLE"))
     );
 }
 

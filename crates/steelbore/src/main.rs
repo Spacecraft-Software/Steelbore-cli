@@ -129,10 +129,10 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         &registry_cmd::reserved_words(),
         &Registry::data_dirs(env),
     );
-    if let Some(status) = plain_text(&cli, sub, &registry, &command, out) {
+    let mut warnings = registry_cmd::load_warnings(&skipped, &command);
+    if let Some(status) = plain_text(&cli, sub, &registry, &warnings, &command, out) {
         return status;
     }
-    let mut warnings = registry_cmd::load_warnings(&skipped, &command);
     let result = dispatch(sub, &registry, &command);
     let out = match sub {
         // The flags after an unknown command name belong to that command, so
@@ -193,9 +193,12 @@ fn plain_text(
     cli: &Cli,
     sub: &TopCommand,
     registry: &Registry,
+    warnings: &[Diagnostic],
     command: &str,
     out: Output,
 ) -> Option<ExitStatus> {
+    // A format, or `--fields`, asks for a result: the envelope path.
+    let as_result = cli.global.json || cli.global.format.is_some() || !cli.global.fields.is_empty();
     match sub {
         // This runs on every Tab: it answers with words or nothing, and a
         // broken manifest is reported by the commands, not at the prompt.
@@ -206,9 +209,14 @@ fn plain_text(
             }
             Some(emit_text(&words))
         }
-        TopCommand::Completion(args) if !(cli.global.json || cli.global.format.is_some()) => {
+        TopCommand::Completion(args) if !as_result => {
+            // A broken manifest is still named, on stderr, so the script
+            // on stdout stays sourceable.
+            for warning in warnings {
+                let _ = warning.write(&out, &mut io::stderr().lock());
+            }
             Some(match completion(args.shell, command) {
-                Ok(script) => emit_text(script),
+                Ok(script) => emit_script(script, command, out),
                 Err(err) => report(&err, out),
             })
         }
@@ -444,6 +452,29 @@ fn report(err: &AppError, out: Output) -> ExitStatus {
     // status still carries the failure.
     let _ = err.write(&out, &mut io::stderr().lock());
     err.exit_code
+}
+
+/// Writes a completion script to stdout. A closed pipe ends quietly, as
+/// for any result; any other failure is reported on stderr.
+fn emit_script(script: &str, command: &str, out: Output) -> ExitStatus {
+    let mut stdout = io::stdout().lock();
+    let written = stdout
+        .write_all(script.as_bytes())
+        .and_then(|()| stdout.flush());
+    drop(stdout);
+    match written {
+        Ok(()) => ExitStatus::Success,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitStatus::Success,
+        Err(e) => {
+            let err = AppError::new(
+                ErrorCode::InternalError,
+                format!("cannot write the script: {e}"),
+                command,
+                command,
+            );
+            report(&err, out)
+        }
+    }
 }
 
 /// Writes help text to stdout. Help is text in every mode: agents read the

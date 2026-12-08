@@ -8,9 +8,10 @@
 
 function __steelbore_complete
     set -l before (commandline -opc)
+    # Without an opening quote the word being typed matches its name.
+    set -l current (commandline -ct | string replace -r -- "^['\"]" '')
     # An empty substitution is no argument at all, but steelbore needs the
     # empty word to know a new one starts.
-    set -l current (commandline -ct)
     if test (count $current) -eq 0
         set current ""
     end

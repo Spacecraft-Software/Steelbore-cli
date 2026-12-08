@@ -10,7 +10,8 @@
 
 _steelbore() {
     local -a found
-    found=("${(@f)$(steelbore __complete -- "${(@)words[2,CURRENT]}" 2>/dev/null)}")
+    # The current word only up to the cursor: compadd matches the rest.
+    found=("${(@f)$(steelbore __complete -- "${(@)words[2,CURRENT-1]}" "$PREFIX" 2>/dev/null)}")
     found=(${found:#})
     if (( ${#found} )); then
         compadd -a found

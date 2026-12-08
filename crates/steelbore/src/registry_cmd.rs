@@ -80,7 +80,7 @@ pub fn reserved_words() -> Vec<String> {
 ///
 /// The tree is built first, so each leaf carries the global flags it
 /// accepts as well as its own.
-pub fn leaves() -> Vec<(String, clap::Command)> {
+fn leaves() -> Vec<(String, clap::Command)> {
     fn walk(prefix: &str, cmd: &clap::Command, out: &mut Vec<(String, clap::Command)>) {
         for sub in cmd
             .get_subcommands()

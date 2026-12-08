@@ -17,7 +17,6 @@ use clap::{ArgAction, CommandFactory, ValueEnum};
 use steelbore_core::Registry;
 
 use crate::cli::{Cli, Shell};
-use crate::registry_cmd;
 
 /// The Bash script.
 const BASH: &str = include_str!("completions/steelbore.bash");
@@ -73,10 +72,20 @@ pub fn candidates(registry: &Registry, words: &[String]) -> Vec<String> {
     {
         return finish(values.into_iter().filter(|v| v.starts_with(current)));
     }
+    // The same value attached: `--format=j` offers `--format=json`.
+    if let Some((flag, partial)) = current.split_once('=').filter(|_| !separated) {
+        let values = flags.values_of(flag).unwrap_or_default();
+        return finish(
+            values
+                .into_iter()
+                .filter(|v| v.starts_with(partial))
+                .map(|v| format!("{flag}={v}")),
+        );
+    }
     let path = positional(before, &flags);
 
     if current.starts_with('-') && !separated {
-        let leaf = leaf_flags(&path);
+        let leaf = leaf_flags(&root, &path);
         return finish(
             flags
                 .global
@@ -151,20 +160,31 @@ fn positional(words: &[String], flags: &Flags) -> Vec<String> {
     kept
 }
 
-/// The long flags of the builtin named by the leading words of `path`,
-/// beyond the global ones.
-fn leaf_flags(path: &[String]) -> Vec<String> {
-    let typed = path.join(" ");
-    registry_cmd::leaves()
-        .into_iter()
-        .filter(|(name, _)| typed == *name || typed.starts_with(&format!("{name} ")))
-        .flat_map(|(_, cmd)| {
-            cmd.get_arguments()
-                .filter(|a| !a.is_global_set())
-                .filter_map(|a| a.get_long().map(|l| format!("--{l}")))
-                .collect::<Vec<_>>()
-        })
+/// The flags of the builtin named by the leading words of `path`, beyond
+/// the global ones. The path is followed through the parsed tree, so a
+/// hidden spelling already typed (`commands`) finds its flags too.
+fn leaf_flags(root: &clap::Command, path: &[String]) -> Vec<String> {
+    let mut cmd = root;
+    for word in path {
+        match cmd.find_subcommand(word) {
+            Some(sub) => cmd = sub,
+            None => break,
+        }
+    }
+    if std::ptr::eq(cmd, root) {
+        return Vec::new();
+    }
+    cmd.get_arguments()
+        .filter(|a| !a.is_global_set())
+        .flat_map(flag_names)
         .collect()
+}
+
+/// `--long` and `-s`, whichever the argument has.
+fn flag_names(arg: &clap::Arg) -> Vec<String> {
+    let long = arg.get_long().map(|l| format!("--{l}"));
+    let short = arg.get_short().map(|s| format!("-{s}"));
+    long.into_iter().chain(short).collect()
 }
 
 /// Sorted and each once.
@@ -189,6 +209,9 @@ impl Flags {
         let mut global = vec!["--help".to_owned()];
         let mut valued = Vec::new();
         for arg in root.get_arguments() {
+            if let Some(short) = arg.get_short() {
+                global.push(format!("-{short}"));
+            }
             let Some(long) = arg.get_long() else { continue };
             let name = format!("--{long}");
             if matches!(arg.get_action(), ArgAction::Set | ArgAction::Append) {
@@ -300,6 +323,20 @@ mod tests {
         assert!(flags.iter().any(|f| f == "--all"), "{flags:?}");
         assert!(flags.iter().any(|f| f == "--json"), "{flags:?}");
         assert!(!complete(&["describe", "--"]).iter().any(|f| f == "--all"));
+        // A hidden spelling already typed finds its own flags.
+        assert_eq!(
+            complete(&["commands", "--a"]),
+            ["--absolute-time", "--accessible", "--all"]
+        );
+        let short = complete(&["-"]);
+        for flag in ["-v", "-q", "-0", "--json"] {
+            assert!(short.iter().any(|f| f == flag), "{flag}: {short:?}");
+        }
+        assert_eq!(
+            complete(&["--format=j"]),
+            ["--format=json", "--format=jsonl"]
+        );
+        assert_eq!(complete(&["--", "--format=j"]), Vec::<String>::new());
         assert_eq!(complete(&["--format", "j"]), ["json", "jsonl"]);
         assert_eq!(complete(&["--color", ""]), ["always", "auto", "never"]);
         assert_eq!(complete(&["--format", "yaml", "des"]), ["describe"]);

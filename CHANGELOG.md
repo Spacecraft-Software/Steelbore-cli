@@ -56,6 +56,13 @@ are announced here, in the interface control document and at run time
   installed later included, with flag values and multi-word names.
   `completion ion` fails with `FEATURE_UNAVAILABLE`: Ion's completer has no
   hook for one command's words, which the amended SBC-SRS-027 allows.
+  `completion` and the hidden `__complete` join steelbore's reserved first
+  words: a drop-in manifest named `completion …` is now skipped with a
+  warning, so rename any such manifest and update what refers to it.
+  Completion also offers short flags, values written as `--format=json`,
+  and the flags of a hidden spelling already typed (`commands --all`). A
+  bare script still names a broken manifest on stderr; `--fields` asks for
+  the enveloped result, and a script stdout cannot take is reported.
 
 ### Fixed
 

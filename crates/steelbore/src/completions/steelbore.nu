@@ -7,10 +7,14 @@
 #   steelbore completion nushell | save -f ($nu.default-config-dir | path join steelbore.nu)
 #   source steelbore.nu
 
-def "nu-complete steelbore" [context: string] {
-    let words = ($context | str trim --left | split row --regex '\s+' | skip 1)
+# Nushell hands over the words as it parsed them, quotes included; the
+# quotes are dropped so `'command'` matches `command`.
+def "nu-complete steelbore" [spans: list<string>] {
+    let words = ($spans | skip 1 | each {|w| $w | str trim --char "'" | str trim --char '"' })
     let answer = (^steelbore __complete -- ...$words | complete)
     if $answer.exit_code == 0 { $answer.stdout | lines } else { [] }
 }
 
-extern "steelbore" [...args: string@"nu-complete steelbore"]
+# One completer for the whole command, so flags complete as well as words.
+@complete "nu-complete steelbore"
+extern "steelbore" [...args: string]
