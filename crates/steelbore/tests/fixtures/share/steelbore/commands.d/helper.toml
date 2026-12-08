@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+name = "fake-helper"
+summary = "An internal helper"
+kind = "internal"
+group = "internal"
+owner = "steelbore-tests"

@@ -14,9 +14,11 @@
 //! - [`AppError`] and [`ExitStatus`]: the §4 structured error and exit
 //!   codes; [`Diagnostic`] for warnings and notes.
 //! - [`multicall`]: `steelbore-<name>` links.
+//! - [`Manifest`] and [`Registry`]: the drop-in command manifests under
+//!   `steelbore/commands.d/` on `XDG_DATA_DIRS`.
+//! - [`probe`]: asking an external tool to describe itself.
 //!
-//! The command registry (`steelbore/commands.d/` on `XDG_DATA_DIRS`) and
-//! flavor detection from `/etc/os-release` arrive in later milestones.
+//! Flavor detection from `/etc/os-release` arrives in a later milestone.
 //!
 //! Every identity value comes from the workspace manifest, so there is one
 //! place to change it. The tool's name is not here: it is the binary
@@ -41,8 +43,11 @@ mod env;
 mod envelope;
 mod error;
 mod exit;
+mod manifest;
 mod mode;
 pub mod multicall;
+pub mod probe;
+mod registry;
 pub mod time;
 
 pub use diagnostic::{Diagnostic, Severity};
@@ -50,7 +55,9 @@ pub use env::Environment;
 pub use envelope::{Metadata, RenderError, RenderOptions, Response, write_response};
 pub use error::{AppError, ErrorCode};
 pub use exit::ExitStatus;
+pub use manifest::{Group, Kind, MANIFEST_SCHEMA, Manifest, ManifestError, SUMMARY_MAX};
 pub use mode::{ColorChoice, ExploreFallback, Format, Output, OutputFlags, OutputMode};
+pub use registry::{COMMANDS_DIR, DEFAULT_DATA_DIRS, Entry, LoadWarning, Registry, Source};
 
 /// Version of the workspace, taken from the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+name = "fake-tool"
+summary = "A stand-in tool that describes itself"
+kind = "external"
+group = "tool"
+exec = ["fake-tool"]
+aliases = ["fake"]
+describes = true
+owner = "steelbore-tests"
+examples = ["steelbore fake-tool status", "steelbore fake-tool status --json"]

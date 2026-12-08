@@ -56,8 +56,10 @@ CI runs every one of these on each pull request, plus a CR-byte gate
 
 | Path | Role |
 |---|---|
-| `crates/steelbore` | The binary: the clap surface of the CLI Standard §3 global flags (`cli.rs`) and dispatch (`main.rs`) only |
-| `crates/steelbore-core` | Everything the binary decides, testable without a process: `env` (the captured environment), `mode` (output-mode cascade, colour, accessible mode, severity floor), `envelope` (the §6 envelope and every `--format`), `error` and `exit` (structured errors, exit codes), `diagnostic` (severity tags), `multicall` (`steelbore-<name>` links), `time`. The registry and flavor detection join it as the plan lands |
+| `crates/steelbore` | The binary: the clap tree, global flags included (`cli.rs`); the registry commands `command list`, `command get`, `schema` and `describe` (`registry_cmd.rs`), whose builtin entries are read off the clap tree; dispatch (`main.rs`) |
+| `crates/steelbore-core` | Everything the binary decides, testable without a process: `env` (the captured environment), `mode` (output-mode cascade, colour, accessible mode, severity floor), `envelope` (the §6 envelope and every `--format`), `error` and `exit` (structured errors, exit codes), `diagnostic` (severity tags), `multicall` (`steelbore-<name>` links), `time`, `manifest` (the command manifest format), `registry` (loading drop-ins from `XDG_DATA_DIRS`), `probe` (asking an external tool for `describe`/`schema`). Flavor detection joins it in M4 |
+| `schemas/command-manifest.schema.json` | The published JSON Schema of the command manifest (SBC-SRS-022); a test keeps it equal to `Manifest` |
+| `crates/steelbore/tests/fixtures` | A fixture registry and a stand-in external tool for the integration tests |
 | `packaging/default.nix` | The Nix package; the flake builds it. `guix.scm` and `PKGBUILD` join it before v0.1 (Standard §5.5) |
 | `flake.nix` | Package, dev shell, checks; the toolchain pin |
 | `deny.toml`, `clippy.toml` | Supply-chain policy and test-only lint relaxations |
@@ -75,6 +77,14 @@ completes it.
   passes its exit code through unchanged.
 - Commands come from the registry (`steelbore/commands.d/*.toml` on
   `XDG_DATA_DIRS`). A new external tool is a manifest, never a code change.
+  `steelbore`'s own commands win over a drop-in of the same name; between
+  drop-ins, the directory listed first wins.
+- The builtin commands' names, summaries, examples and `schema` parameters
+  are read off the clap tree. Never restate them by hand: change the
+  doc comment or `after_help!` examples in `cli.rs` instead.
+- The manifest format is versioned (`schema = 1`). Adding or changing a
+  field means changing `Manifest`, the published JSON Schema and the
+  CHANGELOG together; an incompatible change bumps `MANIFEST_SCHEMA`.
 - Serial by design: a command is one exec. The one concurrent path is
   `schema` and `describe` aggregation, which queries independent external
   processes in parallel (Standard §3.2).
@@ -121,8 +131,9 @@ row and is marked `withdrawn`. Change a requirement's text in its own pull
 request, never as a side effect of code work.
 
 All rows are `draft` until gate G1 (§19.4) baselines the set. Mark evidence
-with `Verifies: SBC-SRS-nnn` on the test or check that proves a requirement,
-and move its status to `verified` in the pull request that lands that
+with `Verifies: SBC-SRS-nnn` on the test or check that proves a requirement;
+until G1 those tags are the record of what is proved. From G1 on, move a
+requirement's status to `verified` in the pull request that lands its
 evidence.
 
 **Legend.** Priority: **M** mandatory, **E** expected (Standard §20.3).

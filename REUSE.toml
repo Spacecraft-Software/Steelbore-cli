@@ -5,6 +5,6 @@
 version = 1
 
 [[annotations]]
-path = ["Cargo.lock", "flake.lock"]
+path = ["Cargo.lock", "flake.lock", "schemas/*.json"]
 SPDX-FileCopyrightText = "2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>"
 SPDX-License-Identifier = "GPL-3.0-or-later"

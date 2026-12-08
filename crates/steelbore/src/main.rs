@@ -3,12 +3,14 @@
 
 //! The `steelbore` command.
 //!
-//! Pre-release (PLAN M1): the CLI Standard plumbing is in place (global
-//! flags, the output-mode cascade, the envelope, exit codes, structured
-//! errors, `steelbore-<name>` links) and `--version` is the one data
-//! command. The command surface arrives with the registry (PLAN M2).
+//! Pre-release (PLAN M2): the CLI Standard plumbing (global flags, the
+//! output-mode cascade, the envelope, exit codes, structured errors,
+//! `steelbore-<name>` links) and the command registry with its four
+//! commands: `command list`, `command get`, `schema` and `describe`.
+//! Running a registered command that lives elsewhere arrives in PLAN M3.
 
 mod cli;
+mod registry_cmd;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -23,7 +25,11 @@ use steelbore_core::{
     OutputFlags, RenderError, Response, Severity, VERSION, WEBSITE, write_response,
 };
 
-use crate::cli::{Cli, prescan};
+use steelbore_core::probe::ProcessProbe;
+use steelbore_core::{Kind, Registry};
+
+use crate::cli::{Cli, CommandVerb, TopCommand, prescan};
+use crate::registry_cmd::Reply;
 
 /// Name of the tool, as `--version` and the JSON envelope report it: this
 /// crate's package name in the workspace manifest.
@@ -53,7 +59,8 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         install_panic_report(early, command.clone());
     }
 
-    // No link is mapped yet: the registry that maps them lands in PLAN M2.
+    // Links reach internal helpers, the first of which arrive in PLAN M8;
+    // until then no link is mapped.
     let args = match multicall::expand(&invocation, args, |_| None) {
         Ok(args) => args,
         Err(name) => {
@@ -106,31 +113,102 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         return version(&cli, out, command);
     }
 
-    // The flags after a command name belong to that command, so clap leaves
-    // them in `cli.command`. Until a command takes them over, the
-    // dispatcher's own error still honours the output flags among them.
-    let out = Output::resolve(
-        &with_command_flags(cli.global.output_flags(), &cli.command),
-        env,
-    );
-    let err = match cli.command.first() {
-        None => AppError::new(
+    let Some(sub) = cli.command.as_ref() else {
+        let err = AppError::new(
             ErrorCode::MissingArgument,
             "no command given",
             HELP_HINT,
             command,
-        ),
-        Some(name) => AppError::new(
+        );
+        return report(&err, out);
+    };
+    let (registry, skipped) = Registry::load(registry_cmd::builtins(), &Registry::data_dirs(env));
+    let mut warnings = registry_cmd::load_warnings(&skipped, &command);
+    let probe = ProcessProbe::default();
+    let result = match sub {
+        TopCommand::Command(CommandVerb::List(args)) | TopCommand::Commands(args) => {
+            Ok(registry_cmd::list(&registry, args.all))
+        }
+        TopCommand::Command(CommandVerb::Get(args)) | TopCommand::Explain(args) => {
+            registry_cmd::get(&registry, &args.name, &probe, &command)
+        }
+        TopCommand::Schema(args) => registry_cmd::schema(&registry, &args.path, &probe, &command),
+        TopCommand::Describe => Ok(registry_cmd::describe(&registry, &probe, &command)),
+        TopCommand::Other(words) => Err(Box::new(other_command(&registry, words, &command))),
+    };
+    let out = match sub {
+        // The flags after an unknown command name belong to that command, so
+        // clap leaves them in its words. Until a command takes them over,
+        // the dispatcher's own error still honours the output flags among
+        // them.
+        TopCommand::Other(words) => {
+            Output::resolve(&with_command_flags(cli.global.output_flags(), words), env)
+        }
+        _ => out,
+    };
+    for warning in &warnings {
+        // A diagnostic that cannot be written has nowhere to be reported.
+        let _ = warning.write(&out, &mut io::stderr().lock());
+    }
+    warnings.clear();
+    match result {
+        Ok(reply) => respond(&cli, out, command, reply),
+        Err(err) => report(&err, out),
+    }
+}
+
+/// The error for a first word clap does not know: a registered command
+/// whose kind runs elsewhere, which arrives in PLAN M3, or a typo.
+fn other_command(registry: &Registry, words: &[OsString], command: &str) -> AppError {
+    let words: Vec<String> = words
+        .iter()
+        .take_while(|w| !w.to_string_lossy().starts_with('-'))
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    // The longest run of leading words that names a command.
+    let found = (1..=words.len())
+        .rev()
+        .find_map(|n| registry.find(&words[..n].join(" ")));
+    match found {
+        // A builtin lands here only when `--` kept clap from matching it.
+        Some(entry) if entry.manifest.kind == Kind::Builtin => AppError::new(
             ErrorCode::InvalidArgument,
             format!(
-                "unknown command `{}`; no commands are implemented yet",
-                name.to_string_lossy()
+                "`{}` is a steelbore command; give it without `--`",
+                entry.manifest.name
             ),
-            HELP_HINT,
+            format!("steelbore {}", entry.manifest.name),
             command,
         ),
-    };
-    report(&err, out)
+        Some(entry) => AppError::new(
+            ErrorCode::FeatureUnavailable,
+            format!(
+                "`{}` is a registered {} command; running it is not implemented yet",
+                entry.manifest.name,
+                entry.manifest.kind.name()
+            ),
+            format!("steelbore command get {}", entry.manifest.name),
+            command,
+        ),
+        None => AppError::new(
+            ErrorCode::InvalidArgument,
+            format!(
+                "unknown command `{}`",
+                words.first().map_or("", String::as_str)
+            ),
+            "steelbore command list",
+            command,
+        ),
+    }
+}
+
+/// Writes a registry command's reply.
+fn respond(cli: &Cli, out: Output, command: String, reply: Reply) -> ExitStatus {
+    for warning in &reply.warnings {
+        let _ = warning.write(&out, &mut io::stderr().lock());
+    }
+    let response = Response::new(TOOL, command.clone(), reply.data).dry_run(cli.global.dry_run);
+    write_result(cli, out, command, &response, &reply.human)
 }
 
 /// Fills in the format and colour that the global flags left open from
@@ -165,24 +243,41 @@ fn version(cli: &Cli, out: Output, command: String) -> ExitStatus {
         format!("Maintained by {MAINTAINER}"),
         WEBSITE.to_owned(),
     ];
+    write_result(cli, out, command, &response, &human)
+}
+
+/// Writes `response` to stdout and returns the run's status. A wrong
+/// `--fields` name, or a result stdout will not take, is reported on stderr.
+fn write_result(
+    cli: &Cli,
+    out: Output,
+    command: String,
+    response: &Response<serde_json::Value>,
+    human: &[String],
+) -> ExitStatus {
     let opts = cli.global.render_options();
     let mut stdout = io::stdout().lock();
     // The flush is checked here: a write error found only when the process
     // exits would be lost, and the run would report success.
-    let written = write_response(&out, &opts, &response, &human, &mut stdout)
+    let written = write_response(&out, &opts, response, human, &mut stdout)
         .and_then(|()| stdout.flush().map_err(RenderError::Io));
     drop(stdout);
     match written {
         Ok(()) => ExitStatus::Success,
         Err(RenderError::UnknownField(name)) => {
+            // Without `--fields`, the same command shows every field there is.
+            let hint = without_fields(&command);
             let err = AppError::new(
                 ErrorCode::InvalidArgument,
                 format!("no field `{name}` in the result"),
-                "steelbore --version --json",
+                hint,
                 command,
             );
             report(&err, out)
         }
+        // The reader went away (`steelbore describe | head`): what it wanted
+        // it has, so the run ends quietly, as POSIX filters do.
+        Err(RenderError::Io(e)) if e.kind() == io::ErrorKind::BrokenPipe => ExitStatus::Success,
         // The result is not retried: stdout already failed once. stderr may
         // still work, so the failure is reported there; the hint is the same
         // command, to run again once stdout can be written.
@@ -196,6 +291,27 @@ fn version(cli: &Cli, out: Output, command: String) -> ExitStatus {
             report(&err, out)
         }
     }
+}
+
+/// `command` with its `--fields` option removed, and `--json` added when
+/// no format is given, so the hint shows every field by name.
+fn without_fields(command: &str) -> String {
+    let mut words = command.split(' ').peekable();
+    let mut kept = Vec::new();
+    while let Some(word) = words.next() {
+        if word == "--fields" {
+            words.next();
+        } else if !word.starts_with("--fields=") {
+            kept.push(word);
+        }
+    }
+    if !kept
+        .iter()
+        .any(|w| *w == "--json" || w.starts_with("--format"))
+    {
+        kept.push("--json");
+    }
+    kept.join(" ")
 }
 
 /// The invocation as it appears in `metadata.command` and `error.command`:
@@ -295,6 +411,8 @@ mod tests {
         assert_eq!(status("steelbore", &["frobnicate"]), ExitStatus::Usage);
         assert_eq!(status("steelbore", &[]), ExitStatus::Usage);
         assert_eq!(status("steelbore-nope", &[]), ExitStatus::NotFound);
+        // `--` keeps clap from matching a builtin; that is a usage error.
+        assert_eq!(status("steelbore", &["--", "describe"]), ExitStatus::Usage);
         assert_eq!(
             status("steelbore", &["--version", "--fields", "nope"]),
             ExitStatus::Usage

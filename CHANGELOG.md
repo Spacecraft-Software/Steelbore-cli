@@ -35,6 +35,19 @@ are announced here, in the interface control document and at run time
 - `--version` reports the tool, version, maintainer and project URL as
   data in every format; the JSON envelope's metadata repeats the
   attribution.
+- Command registry (PLAN M2): drop-in manifests under
+  `steelbore/commands.d/*.toml` on `XDG_DATA_DIRS`, format version 1 with a
+  published JSON Schema (`schemas/command-manifest.schema.json`); a broken
+  manifest is a `MANIFEST_SKIPPED` warning and the rest still load.
+- `steelbore command list [--all]`, `steelbore command get <name>` (with
+  the tool's own `describe --json` when it has one), `steelbore schema
+  [<path>]` and `steelbore describe`. Tools that describe themselves
+  (`describes = true`, a promise that their `describe` and `schema` are
+  side-effect free) are asked concurrently, eight at a time, each with a
+  5 s deadline that also covers the end of its output and a 1 MiB answer
+  cap. Manifest text with a control character is rejected, so human mode
+  never prints an escape sequence from a manifest. `commands` and
+  `explain` are human-mode aliases.
 - CI: formatting, Clippy, tests, docs, the MSRV build, `cargo audit`,
   `cargo deny`, REUSE, the Nix build and a CR-byte gate.
 

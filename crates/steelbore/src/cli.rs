@@ -1,38 +1,52 @@
 // SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The argument surface: the CLI Standard §3 global flags (SBC-SRS-001) and
-//! the help text (SBC-SRS-012).
+//! The argument surface: the CLI Standard §3 global flags (SBC-SRS-001),
+//! the command tree and the help text (SBC-SRS-012).
+//!
+//! The tree is also the source of `steelbore schema` for the builtin
+//! commands (`crate::registry_cmd`), so a flag added here appears there
+//! without a second copy.
 
 use std::ffi::OsString;
 
-use clap::{ArgAction, Args, Parser, ValueEnum};
+use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use steelbore_core::{ColorChoice, Format, OutputFlags, RenderOptions};
 
-/// Examples and footer for `--help`. Every subcommand's help carries at
-/// least two examples, one with `--json`, and ends with the project URL and
-/// the maintainer (CLI Standard §3).
-const AFTER_HELP: &str = concat!(
-    "Examples:\n",
-    "  steelbore --version\n",
-    "  steelbore --version --json\n",
-    "\n",
-    "Pre-release: no commands are implemented yet.\n",
-    "\n",
-    env!("CARGO_PKG_HOMEPAGE"),
-    "\n",
-    "Maintained by ",
-    env!("CARGO_PKG_AUTHORS"),
-);
+/// The footer every help page ends with: project URL and maintainer (CLI
+/// Standard §3).
+macro_rules! footer {
+    () => {
+        concat!(
+            "\n",
+            env!("CARGO_PKG_HOMEPAGE"),
+            "\n",
+            "Maintained by ",
+            env!("CARGO_PKG_AUTHORS"),
+        )
+    };
+}
 
-/// `steelbore`: one front door to Steelbore OS's own commands and the
-/// Spacecraft Software tools.
+/// Examples heading plus the footer. Every page has at least two examples,
+/// one with `--json`; `steelbore schema` reads them back from here.
+macro_rules! after_help {
+    ($($example:literal),+ $(,)?) => {
+        concat!("Examples:\n", $("  ", $example, "\n",)+ footer!())
+    };
+}
+
+/// One front door to Steelbore OS's own commands and the Spacecraft
+/// Software tools.
 #[derive(Debug, Parser)]
 #[command(
     name = "steelbore",
     disable_version_flag = true,
     disable_help_subcommand = true,
-    after_help = AFTER_HELP,
+    after_help = after_help!(
+        "steelbore command list",
+        "steelbore describe --json",
+        "steelbore --version --json",
+    ),
 )]
 pub struct Cli {
     /// The flags every Spacecraft Software CLI accepts.
@@ -43,13 +57,91 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub version: bool,
 
-    /// A command and its arguments. None is implemented yet.
-    #[arg(
-        value_name = "COMMAND",
-        trailing_var_arg = true,
-        allow_hyphen_values = false
-    )]
-    pub command: Vec<OsString>,
+    /// The command to run.
+    #[command(subcommand)]
+    pub command: Option<TopCommand>,
+}
+
+/// The first word of a command.
+#[derive(Debug, Subcommand)]
+pub enum TopCommand {
+    /// Inspect the command registry.
+    #[command(subcommand)]
+    Command(CommandVerb),
+
+    /// List the commands; the human-mode alias of `command list`.
+    #[command(hide = true, after_help = after_help!(
+        "steelbore commands",
+        "steelbore commands --all --json",
+    ))]
+    Commands(ListArgs),
+
+    /// Show one command; the human-mode alias of `command get`.
+    #[command(hide = true, after_help = after_help!(
+        "steelbore explain schema",
+        "steelbore explain command list --json",
+    ))]
+    Explain(GetArgs),
+
+    /// Print the JSON Schema of every command, or of the commands under a path.
+    #[command(after_help = after_help!(
+        "steelbore schema --json",
+        "steelbore schema command list --json",
+    ))]
+    Schema(SchemaArgs),
+
+    /// Print a compact manifest of every command and the global flags.
+    #[command(after_help = after_help!(
+        "steelbore describe",
+        "steelbore describe --json",
+    ))]
+    Describe,
+
+    /// Any other word: a registry command that runs elsewhere, or a typo.
+    #[command(external_subcommand)]
+    Other(Vec<OsString>),
+}
+
+/// `steelbore command <verb>`.
+#[derive(Debug, Subcommand)]
+pub enum CommandVerb {
+    /// List the commands, grouped as core, flavor, tool and game.
+    #[command(after_help = after_help!(
+        "steelbore command list",
+        "steelbore command list --all --json",
+    ))]
+    List(ListArgs),
+
+    /// Show one command: what it is, what runs it and where it was declared.
+    #[command(after_help = after_help!(
+        "steelbore command get schema",
+        "steelbore command get command list --json",
+    ))]
+    Get(GetArgs),
+}
+
+/// Arguments of `command list`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// Include internal helpers.
+    #[arg(long)]
+    pub all: bool,
+}
+
+/// Arguments of `command get`.
+#[derive(Debug, Args)]
+pub struct GetArgs {
+    /// The command's name or an alias; several words form one name.
+    #[arg(value_name = "NAME", required = true, num_args = 1..)]
+    pub name: Vec<String>,
+}
+
+/// Arguments of `schema`.
+#[derive(Debug, Args)]
+pub struct SchemaArgs {
+    /// Only the commands under this path, such as `command` or `command list`.
+    #[arg(value_name = "PATH", num_args = 0..)]
+    pub path: Vec<String>,
 }
 
 /// `--format` values, as clap parses them.
@@ -269,6 +361,7 @@ mod tests {
             "--version",
         ])
         .expect("parses");
+        assert!(cli.command.is_none());
         assert_eq!(cli.global.fields, ["a", "b"]);
         assert!(cli.version && cli.global.dry_run && cli.global.print0 && cli.global.verbose);
         assert_eq!(cli.global.output_flags().format, Some(Format::Csv));

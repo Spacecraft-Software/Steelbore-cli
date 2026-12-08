@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A stand-in external tool for the integration tests: answers `describe` and
+# `schema` with a CLI Standard envelope, and fails anything else.
+case "$1" in
+describe | schema)
+	printf '{"metadata":{"tool":"fake-tool"},"data":{"tool":"fake-tool","asked":"%s"}}\n' "$1"
+	;;
+*)
+	exit 2
+	;;
+esac
