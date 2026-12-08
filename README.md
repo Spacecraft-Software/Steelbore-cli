@@ -12,8 +12,8 @@ flavor.
 Status: **pre-release, M2 (registry and discovery).** The binary carries
 the Spacecraft Software CLI Standard plumbing (global flags, output modes,
 the JSON envelope, exit codes, structured errors) and reads the drop-in
-command registry: `command list`, `command get`, `schema` and `describe`
-work; running a registered command that lives elsewhere comes in M3. The
+command registry: `command list`, `command get`, `schema`, `describe` and
+`completion` (Nushell, Bash, Fish, Zsh; Ion has no completion hook) work; running a registered command that lives elsewhere comes in M3. The
 product
 requirements and the plan are kept in
 [Spacecraft-Software/Docs](https://github.com/Spacecraft-Software/Docs)

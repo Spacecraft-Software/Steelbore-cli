@@ -100,6 +100,18 @@ pub enum TopCommand {
     ))]
     Describe,
 
+    /// Print a shell completion script that completes every registry command.
+    #[command(after_help = after_help!(
+        "steelbore completion bash",
+        "steelbore completion nushell --json",
+    ))]
+    Completion(CompletionArgs),
+
+    /// The candidates for the last of `words`, one per line; called by the
+    /// completion scripts.
+    #[command(name = "__complete", hide = true)]
+    Complete(CompleteArgs),
+
     /// Any other word: a registry command that runs elsewhere, or a typo.
     #[command(external_subcommand)]
     Other(Vec<OsString>),
@@ -121,6 +133,38 @@ pub enum CommandVerb {
         "steelbore command get command list --json",
     ))]
     Get(GetArgs),
+}
+
+/// Arguments of `completion`.
+#[derive(Debug, Args)]
+pub struct CompletionArgs {
+    /// The shell to complete for.
+    #[arg(value_name = "SHELL", value_enum)]
+    pub shell: Shell,
+}
+
+/// The shells `completion` writes for (SBC-SRS-027).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Shell {
+    /// Bash 4 and later.
+    Bash,
+    /// Zsh.
+    Zsh,
+    /// Fish 3.1 and later.
+    Fish,
+    /// Nushell.
+    Nushell,
+    /// Ion, which has no hook for per-command completion.
+    Ion,
+}
+
+/// Arguments of `__complete`.
+#[derive(Debug, Args)]
+pub struct CompleteArgs {
+    /// The words after `steelbore`, the last being the one under the
+    /// cursor (empty when a new word starts).
+    #[arg(value_name = "WORDS", num_args = 0.., allow_hyphen_values = true, last = true)]
+    pub words: Vec<String>,
 }
 
 /// Arguments of `command list`.
