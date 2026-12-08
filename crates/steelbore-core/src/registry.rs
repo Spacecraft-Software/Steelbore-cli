@@ -99,8 +99,16 @@ impl Registry {
 
     /// Builds the registry from `builtins` and the drop-ins under
     /// `data_dirs`, returning every manifest it skipped.
+    ///
+    /// `reserved` holds the first words steelbore parses itself, hidden
+    /// spellings included: a drop-in whose name begins with one could never
+    /// be reached, so it is skipped with a warning.
     #[must_use]
-    pub fn load(builtins: Vec<Manifest>, data_dirs: &[PathBuf]) -> (Self, Vec<LoadWarning>) {
+    pub fn load(
+        builtins: Vec<Manifest>,
+        reserved: &[String],
+        data_dirs: &[PathBuf],
+    ) -> (Self, Vec<LoadWarning>) {
         let mut entries: Vec<Entry> = builtins
             .into_iter()
             .map(|manifest| Entry {
@@ -120,6 +128,17 @@ impl Registry {
                         continue;
                     }
                 };
+                let first_word = manifest.name.split(' ').next().unwrap_or_default();
+                if reserved.iter().any(|r| r == first_word) {
+                    warnings.push(LoadWarning {
+                        message: format!(
+                            "`{}` begins with `{first_word}`, a word steelbore keeps for itself",
+                            manifest.name
+                        ),
+                        file,
+                    });
+                    continue;
+                }
                 let earlier = entries.iter().find(|e| e.manifest.name == manifest.name);
                 match earlier.map(|e| &e.source) {
                     None => {}
@@ -194,6 +213,11 @@ fn manifest_files(dir: &Path) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        // Only regular files (a symlink counts by its target): opening a
+        // FIFO or a device would block, or read without end. An entry that
+        // cannot be inspected, such as a broken link, is kept, so reading
+        // it reports a warning instead of dropping it unseen.
+        .filter(|p| !matches!(fs::metadata(p), Ok(m) if !m.is_file()))
         .collect();
     files.sort();
     files
@@ -302,7 +326,7 @@ mod tests {
         let user = s.manifest("user", "vacuum.toml", &tool("vacuum", "User copy"));
         let system = s.manifest("system", "vacuum.toml", &tool("vacuum", "System copy"));
         s.manifest("system", "gitway.toml", &tool("gitway", "SSH agent"));
-        let (reg, warnings) = Registry::load(Vec::new(), &[user, system]);
+        let (reg, warnings) = Registry::load(Vec::new(), &[], &[user, system]);
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(summary_of(&reg, "vacuum"), Some("User copy"));
         assert_eq!(summary_of(&reg, "gitway"), Some("SSH agent"));
@@ -315,7 +339,7 @@ mod tests {
         let data = s.manifest("d", "a-broken.toml", "schema = 1\nname = ");
         s.manifest("d", "b-good.toml", &tool("vacuum", "Recover space"));
         s.manifest("d", "notes.txt", "ignored: not a .toml file");
-        let (reg, warnings) = Registry::load(Vec::new(), &[data]);
+        let (reg, warnings) = Registry::load(Vec::new(), &[], &[data]);
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].file.ends_with("a-broken.toml"));
         assert!(reg.find("vacuum").is_some());
@@ -327,7 +351,7 @@ mod tests {
         let data = s.manifest("d", "a.toml", &tool("vacuum", "First"));
         s.manifest("d", "b.toml", &tool("vacuum", "Second"));
         s.manifest("d", "c.toml", &tool("describe", "Imposter"));
-        let (reg, warnings) = Registry::load(vec![builtin("describe")], &[data]);
+        let (reg, warnings) = Registry::load(vec![builtin("describe")], &[], &[data]);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert_eq!(summary_of(&reg, "vacuum"), Some("First"));
         assert_eq!(
@@ -346,9 +370,52 @@ mod tests {
             "schema = 1\nname = \"bt-state\"\nsummary = \"Bluetooth state\"\n\
              kind = \"internal\"\ngroup = \"internal\"\nowner = \"bravais\"\n",
         );
-        let (reg, _) = Registry::load(vec![builtin("describe")], &[data]);
+        let (reg, _) = Registry::load(vec![builtin("describe")], &[], &[data]);
         assert_eq!(reg.listed(false).count(), 1);
         assert_eq!(reg.listed(true).count(), 2);
+    }
+
+    #[test]
+    fn a_name_under_a_reserved_word_is_skipped() {
+        let s = Scratch::new("reserved");
+        let data = s.manifest("d", "a.toml", &tool("explain more", "Shadowed"));
+        s.manifest("d", "b.toml", &tool("vacuum", "Recover space"));
+        let (reg, warnings) = Registry::load(Vec::new(), &["explain".to_owned()], &[data]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].message.contains("keeps for itself"));
+        assert!(reg.find("explain more").is_none());
+        assert!(reg.find("vacuum").is_some());
+    }
+
+    /// A FIFO named like a manifest would block the read; it is passed over.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_not_read() {
+        let s = Scratch::new("fifo");
+        let data = s.manifest("d", "good.toml", &tool("vacuum", "Recover space"));
+        let fifo = data.join(super::COMMANDS_DIR).join("pipe.toml");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        let (reg, warnings) = Registry::load(Vec::new(), &[], &[data]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(reg.find("vacuum").is_some());
+    }
+
+    /// A broken link is still reported, not silently dropped.
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_link_is_a_warning() {
+        let s = Scratch::new("dangling");
+        let data = s.manifest("d", "good.toml", &tool("vacuum", "Recover space"));
+        let link = data.join(super::COMMANDS_DIR).join("gone.toml");
+        std::os::unix::fs::symlink("/nonexistent/steelbore.toml", &link).expect("symlink");
+        let (reg, warnings) = Registry::load(Vec::new(), &[], &[data]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].file.ends_with("gone.toml"));
+        assert!(reg.find("vacuum").is_some());
     }
 
     #[test]
@@ -356,7 +423,7 @@ mod tests {
         let s = Scratch::new("oversized");
         let padding = "#".repeat(70 * 1024);
         let data = s.manifest("d", "big.toml", &padding);
-        let (_, warnings) = Registry::load(Vec::new(), &[data]);
+        let (_, warnings) = Registry::load(Vec::new(), &[], &[data]);
         assert!(warnings[0].message.contains("larger than"));
         assert!(Path::new(&warnings[0].file).ends_with("big.toml"));
     }

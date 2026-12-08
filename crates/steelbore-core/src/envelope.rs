@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::mode::{Format, Output, OutputMode};
+use crate::text::printable;
 
 /// The `metadata` half of the envelope.
 #[derive(Debug, Clone, Serialize)]
@@ -140,7 +141,8 @@ pub fn write_response<T: Serialize>(
     let format = match out.mode {
         OutputMode::Human => {
             for line in human {
-                w.write_all(line.as_bytes())?;
+                // Text from manifests and tools is shown, never obeyed.
+                w.write_all(printable(line).as_bytes())?;
                 w.write_all(end)?;
             }
             return Ok(());

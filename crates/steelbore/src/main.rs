@@ -51,6 +51,7 @@ fn main() -> ExitCode {
 fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
     let invocation = Invocation::of(argv0);
     let command = invocation_text(&invocation, &args);
+    let fields_hint = without_fields(&invocation, &args);
     // Until the flags are parsed, report in the format and colour the raw
     // arguments ask for, so even a parse error reaches an agent as JSON and
     // `--no-color` holds for it.
@@ -110,7 +111,7 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
     }
 
     if cli.version {
-        return version(&cli, out, command);
+        return version(&cli, out, command, &fields_hint);
     }
 
     let Some(sub) = cli.command.as_ref() else {
@@ -122,7 +123,11 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         );
         return report(&err, out);
     };
-    let (registry, skipped) = Registry::load(registry_cmd::builtins(), &Registry::data_dirs(env));
+    let (registry, skipped) = Registry::load(
+        registry_cmd::builtins(),
+        &registry_cmd::reserved_words(),
+        &Registry::data_dirs(env),
+    );
     let mut warnings = registry_cmd::load_warnings(&skipped, &command);
     let probe = ProcessProbe::default();
     let result = match sub {
@@ -152,7 +157,7 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
     }
     warnings.clear();
     match result {
-        Ok(reply) => respond(&cli, out, command, reply),
+        Ok(reply) => respond(&cli, out, command, &fields_hint, reply),
         Err(err) => report(&err, out),
     }
 }
@@ -203,12 +208,12 @@ fn other_command(registry: &Registry, words: &[OsString], command: &str) -> AppE
 }
 
 /// Writes a registry command's reply.
-fn respond(cli: &Cli, out: Output, command: String, reply: Reply) -> ExitStatus {
+fn respond(cli: &Cli, out: Output, command: String, fields_hint: &str, reply: Reply) -> ExitStatus {
     for warning in &reply.warnings {
         let _ = warning.write(&out, &mut io::stderr().lock());
     }
     let response = Response::new(TOOL, command.clone(), reply.data).dry_run(cli.global.dry_run);
-    write_result(cli, out, command, &response, &reply.human)
+    write_result(cli, out, command, fields_hint, &response, &reply.human)
 }
 
 /// Fills in the format and colour that the global flags left open from
@@ -225,7 +230,7 @@ fn with_command_flags(mut flags: OutputFlags, command: &[OsString]) -> OutputFla
 /// `--version`: name, version and attribution as data, so every format
 /// carries the maintainer and URL (SBC-SRS-013); the JSON metadata repeats
 /// the attribution.
-fn version(cli: &Cli, out: Output, command: String) -> ExitStatus {
+fn version(cli: &Cli, out: Output, command: String, fields_hint: &str) -> ExitStatus {
     let response = Response::new(
         TOOL,
         command.clone(),
@@ -243,15 +248,17 @@ fn version(cli: &Cli, out: Output, command: String) -> ExitStatus {
         format!("Maintained by {MAINTAINER}"),
         WEBSITE.to_owned(),
     ];
-    write_result(cli, out, command, &response, &human)
+    write_result(cli, out, command, fields_hint, &response, &human)
 }
 
 /// Writes `response` to stdout and returns the run's status. A wrong
-/// `--fields` name, or a result stdout will not take, is reported on stderr.
+/// `--fields` name, or a result stdout will not take, is reported on stderr
+/// with `fields_hint` (see [`without_fields`]) as the way out.
 fn write_result(
     cli: &Cli,
     out: Output,
     command: String,
+    fields_hint: &str,
     response: &Response<serde_json::Value>,
     human: &[String],
 ) -> ExitStatus {
@@ -266,11 +273,10 @@ fn write_result(
         Ok(()) => ExitStatus::Success,
         Err(RenderError::UnknownField(name)) => {
             // Without `--fields`, the same command shows every field there is.
-            let hint = without_fields(&command);
             let err = AppError::new(
                 ErrorCode::InvalidArgument,
                 format!("no field `{name}` in the result"),
-                hint,
+                fields_hint,
                 command,
             );
             report(&err, out)
@@ -278,6 +284,11 @@ fn write_result(
         // The reader went away (`steelbore describe | head`): what it wanted
         // it has, so the run ends quietly, as POSIX filters do.
         Err(RenderError::Io(e)) if e.kind() == io::ErrorKind::BrokenPipe => ExitStatus::Success,
+        // serde_json writes straight to stdout, so a closed pipe can also
+        // arrive wrapped as a serialization error.
+        Err(RenderError::Serialize(e)) if e.io_error_kind() == Some(io::ErrorKind::BrokenPipe) => {
+            ExitStatus::Success
+        }
         // The result is not retried: stdout already failed once. stderr may
         // still work, so the failure is reported there; the hint is the same
         // command, to run again once stdout can be written.
@@ -293,25 +304,54 @@ fn write_result(
     }
 }
 
-/// `command` with its `--fields` option removed, and `--json` added when
-/// no format is given, so the hint shows every field by name.
-fn without_fields(command: &str) -> String {
-    let mut words = command.split(' ').peekable();
-    let mut kept = Vec::new();
+/// The invocation with its `--fields` option removed, and `--json` added
+/// when no format is given, so the hint shows every field by name.
+///
+/// It is built from the argument list, not from the joined text, so a value
+/// that holds a space stays one word: such a word is quoted for a POSIX
+/// shell.
+fn without_fields(invocation: &Invocation, args: &[OsString]) -> String {
+    let mut words = args.iter().map(|a| a.to_string_lossy());
+    let mut kept: Vec<String> = Vec::new();
     while let Some(word) = words.next() {
+        if word == "--" {
+            // What follows belongs to another command and is kept whole.
+            kept.push(word.into_owned());
+            kept.extend(words.by_ref().map(std::borrow::Cow::into_owned));
+            break;
+        }
         if word == "--fields" {
             words.next();
         } else if !word.starts_with("--fields=") {
-            kept.push(word);
+            kept.push(word.into_owned());
         }
     }
-    if !kept
+    let has_format = kept
         .iter()
-        .any(|w| *w == "--json" || w.starts_with("--format"))
-    {
-        kept.push("--json");
+        .any(|w| w == "--json" || w == "-E" || w.starts_with("--format"));
+    if !has_format {
+        let at = kept.iter().position(|w| w == "--").unwrap_or(kept.len());
+        kept.insert(at, "--json".to_owned());
     }
-    kept.join(" ")
+    let program = invocation_text(invocation, &[]);
+    std::iter::once(program)
+        .chain(kept.iter().map(|w| shell_word(w)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `word` as one POSIX shell word: unchanged when it is plain, otherwise in
+/// single quotes.
+fn shell_word(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_=.,/:@%+".contains(c));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
 }
 
 /// The invocation as it appears in `metadata.command` and `error.command`:
@@ -377,11 +417,33 @@ mod tests {
 
     use steelbore_core::{ColorChoice, Environment, ExitStatus, Format, OutputFlags};
 
-    use super::run;
+    use super::{run, without_fields};
+    use steelbore_core::multicall::Invocation;
 
     fn status(argv0: &str, args: &[&str]) -> ExitStatus {
         let args = args.iter().map(OsString::from).collect();
         run(&OsString::from(argv0), args, &Environment::empty())
+    }
+
+    /// The `--fields` hint keeps each argument one shell word.
+    #[test]
+    fn the_fields_hint_keeps_each_argument_one_word() {
+        let args: Vec<OsString> = ["command", "get", "my tool", "--fields", "x,y", "--fields=z"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        assert_eq!(
+            without_fields(&Invocation::Direct, &args),
+            "steelbore command get 'my tool' --json"
+        );
+        let args: Vec<OsString> = ["--format", "yaml", "--fields", "x", "--", "it's"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        assert_eq!(
+            without_fields(&Invocation::Direct, &args),
+            r"steelbore --format yaml -- 'it'\''s'"
+        );
     }
 
     /// Fails when this build has overflow checks off (Standard §3.2.2).

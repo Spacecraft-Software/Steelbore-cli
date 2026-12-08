@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use crate::diagnostic::{Severity, write_tag};
 use crate::exit::ExitStatus;
 use crate::mode::Output;
+use crate::text::printable;
 
 /// The stable `error.code` values (CLI Standard exit-codes §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -133,10 +134,10 @@ impl AppError {
             w.write_all(b"\n")
         } else {
             write_tag(w, Severity::Error, out.color)?;
-            writeln!(w, " {}", self.message)?;
-            writeln!(w, "  hint: {}", self.hint)?;
+            writeln!(w, " {}", printable(&self.message))?;
+            writeln!(w, "  hint: {}", printable(&self.hint))?;
             if let Some(url) = &self.docs_url {
-                writeln!(w, "  docs: {url}")?;
+                writeln!(w, "  docs: {}", printable(url))?;
             }
             Ok(())
         }

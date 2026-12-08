@@ -17,6 +17,7 @@
 //! - [`Manifest`] and [`Registry`]: the drop-in command manifests under
 //!   `steelbore/commands.d/` on `XDG_DATA_DIRS`.
 //! - [`probe`]: asking an external tool to describe itself.
+//! - [`printable`]: outside text made safe to show at a terminal.
 //!
 //! Flavor detection from `/etc/os-release` arrives in a later milestone.
 //!
@@ -48,6 +49,7 @@ mod mode;
 pub mod multicall;
 pub mod probe;
 mod registry;
+mod text;
 pub mod time;
 
 pub use diagnostic::{Diagnostic, Severity};
@@ -58,6 +60,7 @@ pub use exit::ExitStatus;
 pub use manifest::{Group, Kind, MANIFEST_SCHEMA, Manifest, ManifestError, SUMMARY_MAX};
 pub use mode::{ColorChoice, ExploreFallback, Format, Output, OutputFlags, OutputMode};
 pub use registry::{COMMANDS_DIR, DEFAULT_DATA_DIRS, Entry, LoadWarning, Registry, Source};
+pub use text::printable;
 
 /// Version of the workspace, taken from the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

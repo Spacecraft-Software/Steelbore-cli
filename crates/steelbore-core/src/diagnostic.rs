@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::mode::Output;
+use crate::text::printable;
 
 /// How serious a diagnostic is. Ordered: `Info < Ok < Warn < Error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -146,9 +147,9 @@ impl Diagnostic {
             w.write_all(b"\n")
         } else {
             write_tag(w, self.severity, out.color)?;
-            writeln!(w, " {}", self.message)?;
+            writeln!(w, " {}", printable(&self.message))?;
             if let Some(hint) = &self.hint {
-                writeln!(w, "  hint: {hint}")?;
+                writeln!(w, "  hint: {}", printable(hint))?;
             }
             Ok(())
         }

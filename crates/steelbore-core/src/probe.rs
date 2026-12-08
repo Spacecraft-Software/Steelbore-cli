@@ -14,9 +14,10 @@
 //! the threads overlap the waits rather than compete for a core.
 //!
 //! Every answer is bounded: [`ANSWER_MAX_BYTES`] of output, and the
-//! deadline covers both the tool's exit and the end of its output, so a
-//! tool that leaves a background process holding its stdout cannot hang
-//! the caller.
+//! deadline covers both the tool's exit and the end of its output. On Unix
+//! the tool runs in a process group of its own, and a missed deadline kills
+//! the whole group: a background process the tool left holding its stdout
+//! goes too, so repeated discovery leaves nothing behind.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -87,7 +88,10 @@ impl Default for ProcessProbe {
 impl Probe for ProcessProbe {
     fn ask(&self, exec: &[String], question: Question) -> Result<Value, String> {
         let (program, prefix) = exec.split_first().ok_or("no program to run")?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command
             .args(prefix)
             .args([question.verb(), "--json"])
             .env("NO_COLOR", "1")
@@ -119,22 +123,39 @@ impl Probe for ProcessProbe {
                 self.timeout.as_secs()
             )
         };
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+        loop {
+            match has_exited(&mut child) {
+                Ok(true) => break,
+                Ok(false) if Instant::now() >= deadline => {
+                    stop(&mut child, true);
                     return Err(too_slow());
                 }
-                Ok(None) => thread::sleep(Duration::from_millis(10)),
-                Err(e) => return Err(format!("cannot wait for `{program}`: {e}")),
+                Ok(false) => thread::sleep(Duration::from_millis(10)),
+                // Reaped by the kernel already (an inherited `SIGCHLD`
+                // ignore): its ID is free, so nothing may be signalled.
+                Err(e) if already_reaped(&e) => {
+                    return Err(format!("cannot wait for `{program}`: {e}"));
+                }
+                Err(e) => {
+                    stop(&mut child, true);
+                    return Err(format!("cannot wait for `{program}`: {e}"));
+                }
             }
-        };
+        }
         let bytes = receive
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .map_err(|_timeout| too_slow())?
+            .map_err(|_timeout| {
+                // The tool exited, but something it started still holds
+                // the pipe: stopping the group closes it and ends the reader.
+                stop(&mut child, EXIT_LEAVES_ZOMBIE);
+                too_slow()
+            })?
             .map_err(|e| format!("cannot read `{program}`'s answer: {e}"))?;
+        // Reaped only now: until here the tool's ID stayed taken, so no
+        // group kill above could reach a stranger's group.
+        let status = child
+            .wait()
+            .map_err(|e| format!("cannot wait for `{program}`: {e}"))?;
         if bytes.len() as u64 > ANSWER_MAX_BYTES {
             return Err(format!(
                 "`{program}` answered with more than {ANSWER_MAX_BYTES} bytes"
@@ -147,6 +168,61 @@ impl Probe for ProcessProbe {
             .map_err(|e| format!("`{program}` did not answer in JSON: {e}"))?;
         Ok(unwrap_envelope(doc))
     }
+}
+
+/// Whether [`has_exited`] leaves an exited tool unreaped. On Linux it does
+/// (`waitid` with `WNOWAIT`); elsewhere `try_wait` reaps it.
+const EXIT_LEAVES_ZOMBIE: bool = cfg!(target_os = "linux");
+
+/// Whether the tool has exited. On Linux the tool is left a zombie, so its
+/// process ID, and with it the ID of its group, cannot be given to another
+/// process until [`std::process::Child::wait`] reaps it.
+fn has_exited(child: &mut std::process::Child) -> std::io::Result<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        waitid(WaitId::Pid(Pid::from_child(child)), options)
+            .map(|status| status.is_some())
+            .map_err(std::io::Error::from)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        child.try_wait().map(|status| status.is_some())
+    }
+}
+
+/// Whether a wait failed because the tool was already reaped (`ECHILD`).
+fn already_reaped(err: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        err.raw_os_error() == Some(rustix::io::Errno::CHILD.raw_os_error())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = err;
+        false
+    }
+}
+
+/// Kills the tool and, on Unix, every process in its group, then reaps it.
+///
+/// `unreaped` says the tool has not been reaped yet. Only then is the
+/// group signalled: a reaped tool's ID is free, and a group by that number
+/// may belong to someone else. A process that left the group (`setsid`)
+/// is beyond reach either way.
+fn stop(child: &mut std::process::Child, unreaped: bool) {
+    #[cfg(unix)]
+    if unreaped {
+        // The tool leads the group and is unreaped, so the group ID is its
+        // own; once every member has gone the call fails with ESRCH.
+        let group = rustix::process::Pid::from_child(child);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    }
+    #[cfg(not(unix))]
+    let _ = unreaped;
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// The `data` of a CLI Standard envelope, or the document itself.
@@ -240,6 +316,30 @@ mod tests {
                 .expect_err("the probe fails");
             assert!(err.contains(expected), "{err:?} lacks {expected:?}");
         }
+    }
+
+    /// A background process the tool left behind is killed with it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missed_deadline_leaves_no_process_behind() {
+        let marker = format!("steelbore-probe-orphan-{}", std::process::id());
+        let probe = ProcessProbe {
+            timeout: Duration::from_millis(300),
+        };
+        // `exec -a` names the sleeper so it can be found afterwards.
+        let script = format!("(exec -a {marker} sleep 30) & exit 0");
+        let exec = vec!["bash".to_owned(), "-c".to_owned(), script];
+        let err = probe
+            .ask(&exec, Question::Describe)
+            .expect_err("the probe times out");
+        assert!(err.contains("did not answer"), "{err:?}");
+        std::thread::sleep(Duration::from_millis(100));
+        let alive = std::fs::read_dir("/proc")
+            .expect("/proc")
+            .filter_map(Result::ok)
+            .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+            .any(|cmd| String::from_utf8_lossy(&cmd).starts_with(&marker));
+        assert!(!alive, "the background sleeper outlived the probe");
     }
 
     #[test]
