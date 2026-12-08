@@ -66,10 +66,26 @@ pub fn builtins() -> Vec<Manifest> {
         .collect()
 }
 
+/// The first words steelbore parses itself, hidden spellings included: a
+/// drop-in cannot take a name that begins with one.
+pub fn reserved_words() -> Vec<String> {
+    Cli::command()
+        .get_subcommands()
+        .flat_map(|s| std::iter::once(s.get_name()).chain(s.get_all_aliases()))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Visible leaf commands with their space-separated paths.
+///
+/// The tree is built first, so each leaf carries the global flags it
+/// accepts as well as its own.
 fn leaves() -> Vec<(String, clap::Command)> {
     fn walk(prefix: &str, cmd: &clap::Command, out: &mut Vec<(String, clap::Command)>) {
-        for sub in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
+        for sub in cmd
+            .get_subcommands()
+            .filter(|s| !s.is_hide_set() && s.get_name() != "help")
+        {
             let path = if prefix.is_empty() {
                 sub.get_name().to_owned()
             } else {
@@ -82,8 +98,10 @@ fn leaves() -> Vec<(String, clap::Command)> {
             }
         }
     }
+    let mut root = Cli::command();
+    root.build();
     let mut out = Vec::new();
-    walk("", &Cli::command(), &mut out);
+    walk("", &root, &mut out);
     out
 }
 
@@ -106,7 +124,11 @@ fn examples(cmd: &clap::Command) -> Vec<String> {
 fn parameters(cmd: &clap::Command) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
-    for arg in cmd.get_arguments() {
+    // `--help` and `--version` are answered by clap, never passed on.
+    for arg in cmd
+        .get_arguments()
+        .filter(|a| !matches!(a.get_action(), ArgAction::Help | ArgAction::Version))
+    {
         let id = arg.get_id().as_str();
         let many = matches!(arg.get_action(), ArgAction::Append)
             || arg.get_num_args().is_some_and(|n| n.max_values() > 1);
@@ -129,6 +151,10 @@ fn parameters(cmd: &clap::Command) -> Value {
         }
         if arg.is_required_set() {
             required.push(Value::from(id));
+            if many {
+                let least = arg.get_num_args().map_or(1, |n| n.min_values()).max(1);
+                prop["minItems"] = Value::from(least);
+            }
         }
         properties.insert(id.to_owned(), prop);
     }
@@ -585,7 +611,7 @@ mod tests {
         all.push(tool("broken", true, Group::Tool, Kind::External));
         all.push(tool("plain", false, Group::Tool, Kind::External));
         all.push(tool("bt-state", false, Group::Internal, Kind::Internal));
-        Registry::load(all, &[]).0
+        Registry::load(all, &[], &[]).0
     }
 
     #[test]

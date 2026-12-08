@@ -14,9 +14,10 @@
 //! the threads overlap the waits rather than compete for a core.
 //!
 //! Every answer is bounded: [`ANSWER_MAX_BYTES`] of output, and the
-//! deadline covers both the tool's exit and the end of its output, so a
-//! tool that leaves a background process holding its stdout cannot hang
-//! the caller.
+//! deadline covers both the tool's exit and the end of its output. On Unix
+//! the tool runs in a process group of its own, and a missed deadline kills
+//! the whole group: a background process the tool left holding its stdout
+//! goes too, so repeated discovery leaves nothing behind.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -87,7 +88,10 @@ impl Default for ProcessProbe {
 impl Probe for ProcessProbe {
     fn ask(&self, exec: &[String], question: Question) -> Result<Value, String> {
         let (program, prefix) = exec.split_first().ok_or("no program to run")?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command
             .args(prefix)
             .args([question.verb(), "--json"])
             .env("NO_COLOR", "1")
@@ -123,8 +127,7 @@ impl Probe for ProcessProbe {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    stop(&mut child);
                     return Err(too_slow());
                 }
                 Ok(None) => thread::sleep(Duration::from_millis(10)),
@@ -133,7 +136,12 @@ impl Probe for ProcessProbe {
         };
         let bytes = receive
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .map_err(|_timeout| too_slow())?
+            .map_err(|_timeout| {
+                // The tool exited, but something it started still holds
+                // the pipe: stopping the group closes it and ends the reader.
+                stop(&mut child);
+                too_slow()
+            })?
             .map_err(|e| format!("cannot read `{program}`'s answer: {e}"))?;
         if bytes.len() as u64 > ANSWER_MAX_BYTES {
             return Err(format!(
@@ -147,6 +155,19 @@ impl Probe for ProcessProbe {
             .map_err(|e| format!("`{program}` did not answer in JSON: {e}"))?;
         Ok(unwrap_envelope(doc))
     }
+}
+
+/// Kills the tool and, on Unix, every process in its group, then reaps it.
+fn stop(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        // The group exists while any member lives; once all are gone the
+        // call fails harmlessly with ESRCH.
+        let group = rustix::process::Pid::from_child(child);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// The `data` of a CLI Standard envelope, or the document itself.
@@ -240,6 +261,30 @@ mod tests {
                 .expect_err("the probe fails");
             assert!(err.contains(expected), "{err:?} lacks {expected:?}");
         }
+    }
+
+    /// A background process the tool left behind is killed with it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missed_deadline_leaves_no_process_behind() {
+        let marker = format!("steelbore-probe-orphan-{}", std::process::id());
+        let probe = ProcessProbe {
+            timeout: Duration::from_millis(300),
+        };
+        // `exec -a` names the sleeper so it can be found afterwards.
+        let script = format!("(exec -a {marker} sleep 30) & exit 0");
+        let exec = vec!["bash".to_owned(), "-c".to_owned(), script];
+        let err = probe
+            .ask(&exec, Question::Describe)
+            .expect_err("the probe times out");
+        assert!(err.contains("did not answer"), "{err:?}");
+        std::thread::sleep(Duration::from_millis(100));
+        let alive = std::fs::read_dir("/proc")
+            .expect("/proc")
+            .filter_map(Result::ok)
+            .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+            .any(|cmd| String::from_utf8_lossy(&cmd).starts_with(&marker));
+        assert!(!alive, "the background sleeper outlived the probe");
     }
 
     #[test]

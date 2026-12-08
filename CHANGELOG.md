@@ -74,3 +74,20 @@ are announced here, in the interface control document and at run time
   fronted tool (SBC-SRS-068).
 - NOTICE and SECURITY describe running programs and the MCP server as
   planned, not current.
+- Registry: a FIFO or other non-regular file in `commands.d/` is passed
+  over instead of blocking the load; a drop-in whose name begins with one
+  of steelbore's own words (`command`, `schema`, `describe` and the hidden
+  `commands` and `explain`) is skipped with a warning, since it could never
+  be reached.
+- A tool asked to describe itself runs in its own process group, and a
+  missed deadline stops the whole group, so a background process it left
+  behind no longer outlives the probe.
+- `schema` lists the global flags each builtin accepts and gives a
+  required list its `minItems`; `steelbore command --help` shows examples.
+- A closed pipe found while JSON is being written ends the run quietly,
+  like any other closed pipe; the `--fields` recovery hint keeps a quoted
+  argument as one word.
+- Human-mode output shows control characters from manifests and tools
+  escaped rather than passing them to the terminal.
+- The manifest JSON Schema rejects a control character in `exec[0]` and in
+  a summary or owner that has other text.

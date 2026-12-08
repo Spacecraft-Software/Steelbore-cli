@@ -66,7 +66,10 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum TopCommand {
     /// Inspect the command registry.
-    #[command(subcommand)]
+    #[command(subcommand, after_help = after_help!(
+        "steelbore command list",
+        "steelbore command get vacuum --json",
+    ))]
     Command(CommandVerb),
 
     /// List the commands; the human-mode alias of `command list`.
