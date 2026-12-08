@@ -50,4 +50,5 @@ Do not call these yet; they are listed so an agent knows what is coming.
 ## Agent environment
 
 `AI_AGENT` or `AGENT` set to any non-empty value, or a truthy `CI`, will
-select JSON output with no colour and no prompt once output modes land.
+select JSON output with no colour and no prompt once output modes land,
+unless a format flag is given.

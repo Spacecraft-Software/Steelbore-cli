@@ -44,7 +44,21 @@ welcome within the bounds below.
 3. **Follow the Spacecraft Software CLI Standard** for anything a user or an
    agent sees: flags, output modes, exit codes, errors.
 4. **Run every gate locally** (`nix develop`, then the commands in
-   `AGENTS.md`). PRs that do not pass CI are not reviewed.
+   `AGENTS.md`). PRs that do not pass CI are not reviewed. The dev shell
+   carries the pinned compiler and Python, but not the MSRV compiler. On a
+   distribution where rustup toolchains run, run the MSRV test with one:
+
+   ```sh
+   rustup toolchain install 1.88.0 --profile minimal
+   rustup run 1.88.0 cargo test --workspace --locked
+   ```
+
+   Run it outside `nix develop`: the dev shell's `cargo` is not rustup's
+   proxy, so it cannot switch toolchains.
+
+   On NixOS a rustup toolchain does not run (it expects an FHS dynamic
+   loader); leave the MSRV test to CI's `msrv` job there and say so in the
+   PR.
 5. **Sign your commits** with an SSH or GPG key registered on GitHub, so they
    show as Verified. A DCO `Signed-off-by:` line is welcome, but it does not
    replace the signature.

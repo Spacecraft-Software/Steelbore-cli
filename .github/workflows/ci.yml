@@ -87,22 +87,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, 2026-12-05
-      # Measures the description as a loader renders it: a folded scalar's
-      # lines joined by single spaces. The cap is 1000 characters.
+      # The script is the gate; contributors run the same file locally.
       - name: Description is at most 1000 rendered characters
-        run: |
-          python3 - <<'PY'
-          import re, sys
-          text = open("SKILL.md", encoding="utf-8").read()
-          front = text.split("---", 2)[1]
-          m = re.search(r"^description: >-\n((?:  .*\n?)+)", front, re.M)
-          if not m:
-              sys.exit("::error::SKILL.md has no folded `description: >-`")
-          rendered = " ".join(l.strip() for l in m.group(1).splitlines())
-          print(f"description: {len(rendered)} characters")
-          if len(rendered) > 1000:
-              sys.exit("::error::SKILL.md description exceeds 1000 characters")
-          PY
+        run: python3 scripts/check-skill-description.py
 
   nix:
     name: nix build · flake check
