@@ -425,7 +425,7 @@ mod tests {
         run(&OsString::from(argv0), args, &Environment::empty())
     }
 
-    /// Fails when this build has overflow checks off (Standard §3.2.2).
+    /// The `--fields` hint keeps each argument one shell word.
     #[test]
     fn the_fields_hint_keeps_each_argument_one_word() {
         let args: Vec<OsString> = ["command", "get", "my tool", "--fields", "x,y", "--fields=z"]
@@ -446,6 +446,7 @@ mod tests {
         );
     }
 
+    /// Fails when this build has overflow checks off (Standard §3.2.2).
     #[test]
     fn overflow_checks_are_on() {
         let wrapped =

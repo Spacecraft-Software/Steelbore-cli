@@ -214,8 +214,10 @@ fn manifest_files(dir: &Path) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "toml"))
         // Only regular files (a symlink counts by its target): opening a
-        // FIFO or a device would block, or read without end.
-        .filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file()))
+        // FIFO or a device would block, or read without end. An entry that
+        // cannot be inspected, such as a broken link, is kept, so reading
+        // it reports a warning instead of dropping it unseen.
+        .filter(|p| !matches!(fs::metadata(p), Ok(m) if !m.is_file()))
         .collect();
     files.sort();
     files
@@ -399,6 +401,20 @@ mod tests {
         assert!(made.success());
         let (reg, warnings) = Registry::load(Vec::new(), &[], &[data]);
         assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(reg.find("vacuum").is_some());
+    }
+
+    /// A broken link is still reported, not silently dropped.
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_link_is_a_warning() {
+        let s = Scratch::new("dangling");
+        let data = s.manifest("d", "good.toml", &tool("vacuum", "Recover space"));
+        let link = data.join(super::COMMANDS_DIR).join("gone.toml");
+        std::os::unix::fs::symlink("/nonexistent/steelbore.toml", &link).expect("symlink");
+        let (reg, warnings) = Registry::load(Vec::new(), &[], &[data]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].file.ends_with("gone.toml"));
         assert!(reg.find("vacuum").is_some());
     }
 
