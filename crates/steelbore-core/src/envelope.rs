@@ -133,6 +133,10 @@ pub fn write_response<T: Serialize>(
     w: &mut impl Write,
 ) -> Result<(), RenderError> {
     let end: &[u8] = if opts.print0 { b"\0" } else { b"\n" };
+    // `--fields` is checked in every mode, so a wrong name fails the same
+    // way at a terminal as through a pipe.
+    let mut data = serde_json::to_value(&response.data).map_err(RenderError::Serialize)?;
+    select_fields(&mut data, &opts.fields)?;
     let format = match out.mode {
         OutputMode::Human => {
             for line in human {
@@ -143,9 +147,6 @@ pub fn write_response<T: Serialize>(
         }
         OutputMode::Machine(format) => format,
     };
-
-    let mut data = serde_json::to_value(&response.data).map_err(RenderError::Serialize)?;
-    select_fields(&mut data, &opts.fields)?;
     let metadata = serde_json::to_value(&response.metadata).map_err(RenderError::Serialize)?;
 
     match format {
@@ -154,7 +155,7 @@ pub fn write_response<T: Serialize>(
             doc.insert("metadata".to_owned(), metadata);
             doc.insert("data".to_owned(), data);
             serde_json::to_writer(&mut *w, &doc).map_err(RenderError::Serialize)?;
-            w.write_all(b"\n")?;
+            w.write_all(end)?;
         }
         Format::Yaml => {
             // Flow style: the JSON text is a valid YAML 1.2 document, which
@@ -163,7 +164,7 @@ pub fn write_response<T: Serialize>(
             doc.insert("metadata".to_owned(), metadata);
             doc.insert("data".to_owned(), data);
             serde_json::to_writer_pretty(&mut *w, &doc).map_err(RenderError::Serialize)?;
-            w.write_all(b"\n")?;
+            w.write_all(end)?;
         }
         Format::Jsonl => {
             let mut head = Map::new();
@@ -175,7 +176,7 @@ pub fn write_response<T: Serialize>(
                 w.write_all(end)?;
             }
         }
-        Format::Csv => write_csv(&data, end, w)?,
+        Format::Csv => write_csv(&data, &opts.fields, end, w)?,
     }
     Ok(())
 }
@@ -226,12 +227,20 @@ fn select_fields(data: &mut Value, fields: &[String]) -> Result<(), RenderError>
     }
 }
 
-/// RFC 4180 CSV: a header of every key in first-seen order, then a row per
-/// record. A scalar record is one `value` column; a nested value is written
+/// RFC 4180 CSV: a header, then a row per record. The header is the
+/// `--fields` names in the order given, or else every key in first-seen
+/// order. A scalar record is one `value` column; a nested value is written
 /// as its JSON text.
-fn write_csv(data: &Value, end: &[u8], w: &mut impl Write) -> io::Result<()> {
+fn write_csv(data: &Value, fields: &[String], end: &[u8], w: &mut impl Write) -> io::Result<()> {
     let rows = records(data);
     let mut header: Vec<&str> = Vec::new();
+    if rows.iter().any(|row| row.is_object()) {
+        for name in fields {
+            if !header.contains(&name.as_str()) {
+                header.push(name);
+            }
+        }
+    }
     for row in &rows {
         match row {
             Value::Object(map) => {
@@ -359,6 +368,44 @@ mod tests {
         let jsonl = render(Format::Jsonl, &opts, json!(["x", "y"])).expect("renders");
         assert_eq!(jsonl.matches('\0').count(), 3);
         assert!(!jsonl.contains('\n'));
+    }
+
+    #[test]
+    fn print0_ends_whole_documents_with_nul() {
+        let opts = RenderOptions {
+            fields: Vec::new(),
+            print0: true,
+        };
+        for format in [Format::Json, Format::Yaml] {
+            let text = render(format, &opts, json!({"k": "v"})).expect("renders");
+            assert!(text.ends_with('\0'), "{format:?} ends with NUL");
+            assert_eq!(text.matches('\0').count(), 1);
+        }
+    }
+
+    #[test]
+    fn csv_header_follows_the_requested_field_order() {
+        let opts = RenderOptions {
+            fields: vec!["a".to_owned(), "b".to_owned()],
+            print0: false,
+        };
+        let csv = render(Format::Csv, &opts, json!([{"b": 2}, {"a": 1, "b": 3}])).expect("renders");
+        assert_eq!(csv, "a,b\n,2\n1,3\n");
+    }
+
+    #[test]
+    fn human_mode_rejects_unknown_fields_too() {
+        let env = Environment::empty().with_terminals(true, true);
+        let out = Output::resolve(&OutputFlags::default(), &env);
+        let response = Response::new("steelbore", "steelbore test", json!({"a": 1}));
+        let opts = RenderOptions {
+            fields: vec!["nope".to_owned()],
+            print0: false,
+        };
+        let mut buf = Vec::new();
+        let result = write_response(&out, &opts, &response, &["a 1".to_owned()], &mut buf);
+        assert!(matches!(result, Err(RenderError::UnknownField(name)) if name == "nope"));
+        assert_eq!(buf, b"", "nothing is written before the check");
     }
 
     #[test]

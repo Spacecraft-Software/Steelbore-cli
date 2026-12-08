@@ -21,6 +21,7 @@ if not m:
 lines = [l.strip() for l in m.group(1).splitlines()]
 # Fold as YAML does: a break between two text lines becomes a space; a run
 # of n blank lines becomes n newlines and swallows the break before it.
+# Leading blank lines are kept as newlines; `>-` strips trailing ones.
 parts = []
 blanks = 0
 for line in lines:
@@ -29,6 +30,8 @@ for line in lines:
         continue
     if parts:
         parts.append("\n" * blanks if blanks else " ")
+    elif blanks:
+        parts.append("\n" * blanks)
     parts.append(line)
     blanks = 0
 rendered = "".join(parts)
