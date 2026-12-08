@@ -24,18 +24,33 @@ are announced here, in the interface control document and at run time
 - CLI Standard plumbing (PLAN M1): every §3 global flag; the §5 output-mode
   cascade with presence-based agent detection and a truthy `CI`; the §6
   envelope in `json`, `jsonl`, `yaml` and `csv`, with `--fields` and
-  `--print0`; the §4 exit codes and a structured error with a `hint` on
-  stderr; `[ERROR]`/`[WARN]`/`[OK]`/`[INFO]` tags that `NO_COLOR` and
-  `--no-color` leave uncoloured; `--accessible` and `SPACECRAFT_A11Y`;
-  `steelbore-<name>` link dispatch. `--format explore` falls back to JSON
-  with a warning until a command has an explorer view.
-- `--version` writes the envelope with the maintainer and project URL in
-  its metadata when output is for a program.
+  `--print0` (NUL after each record, or after the whole document for
+  `json` and `yaml`); the §4 exit codes and a structured error with a
+  `hint` on stderr; `[ERROR]`/`[WARN]`/`[OK]`/`[INFO]` tags, uncoloured
+  under `--no-color` or `NO_COLOR` unless `FORCE_COLOR` is set (which wins,
+  as the Standard orders); `--accessible` and `SPACECRAFT_A11Y`; the
+  plumbing for `steelbore-<name>` links, which all exit 3 until the
+  registry maps them (PLAN M2). `--format explore` falls back to JSON with
+  a warning until a command has an explorer view.
+- `--version` reports the tool, version, maintainer and project URL as
+  data in every format; the JSON envelope's metadata repeats the
+  attribution.
 - CI: formatting, Clippy, tests, docs, the MSRV build, `cargo audit`,
   `cargo deny`, REUSE, the Nix build and a CR-byte gate.
 
 ### Fixed
 
+- Errors raised before the flags are parsed honour `--no-color` and
+  `--color never`; `--format --json` no longer hides `--json`; output flags
+  after an unknown command name still shape its error; `error.command`
+  names the `steelbore-<name>` link that was run.
+- `--fields` with an unknown name fails at a terminal as it does through a
+  pipe, and a CSV header follows the order `--fields` gives.
+- A result that cannot be written to stdout, including at the final flush,
+  exits 1 with a structured error on stderr instead of silently.
+- `FORCE_COLOR` is presence-based again, as the CLI Standard requires: any
+  non-empty value, `0` included, forces colour and beats `NO_COLOR`.
+- The SKILL.md description check counts leading blank lines.
 - The SKILL.md description check now measures a description that spans
   blank lines; it lives in `scripts/` so contributors can run it.
 - `--version` takes the maintainer from the workspace manifest and the

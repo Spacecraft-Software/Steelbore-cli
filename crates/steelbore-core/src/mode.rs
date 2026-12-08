@@ -196,18 +196,18 @@ impl Output {
     }
 }
 
-/// Colour precedence: the flag, then `FORCE_COLOR` (on or off), `NO_COLOR`,
+/// Colour precedence: the flag, then `FORCE_COLOR`, `NO_COLOR`,
 /// `CLICOLOR=0` and `TERM=dumb`, then whether stdout is a terminal.
 fn color_allowed(choice: ColorChoice, env: &Environment, dumb: bool) -> bool {
     match choice {
         ColorChoice::Never => false,
         ColorChoice::Always => true,
         ColorChoice::Auto => {
-            // FORCE_COLOR carries a value, as in Node.js and chalk: a truthy
-            // one forces colour on, and `0` or `false` forces it off even at
-            // a terminal. An empty value is ignored.
+            // FORCE_COLOR is presence-based and beats NO_COLOR (CLI
+            // Standard output-modes §6, after force-color.org): any non-empty
+            // value forces colour, `0` included. An empty value is ignored.
             if env.is_set("FORCE_COLOR") {
-                env.is_truthy("FORCE_COLOR")
+                true
             } else if env.is_set("NO_COLOR") || env.var("CLICOLOR") == Some("0") || dumb {
                 false
             } else {
@@ -296,24 +296,18 @@ mod tests {
             ..OutputFlags::default()
         };
         assert!(!resolve(never, &tty).color);
-        // FORCE_COLOR=0 is off, so NO_COLOR still wins over it.
-        let forced_off = tty
+        // FORCE_COLOR is presence-based and beats NO_COLOR, even when its
+        // value is `0` (CLI Standard output-modes §6).
+        let forced = tty
             .clone()
             .with_var("NO_COLOR", "1")
             .with_var("FORCE_COLOR", "0");
-        assert!(!resolve(OutputFlags::default(), &forced_off).color);
+        assert!(resolve(OutputFlags::default(), &forced).color);
+        assert!(!resolve(OutputFlags::default(), &forced.with_var("FORCE_COLOR", "")).color);
         assert!(
             resolve(
                 OutputFlags::default(),
                 &tty.clone().with_var("FORCE_COLOR", "1")
-            )
-            .color
-        );
-        // FORCE_COLOR=0 turns colour off at a terminal on its own.
-        assert!(
-            !resolve(
-                OutputFlags::default(),
-                &tty.clone().with_var("FORCE_COLOR", "0")
             )
             .color
         );

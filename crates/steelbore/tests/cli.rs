@@ -108,7 +108,34 @@ fn unmapped_link_is_not_found() {
     let out = run_as(&link, &["--json"], &[]);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(out.status.code(), Some(3));
-    assert_eq!(json(&out.stderr)["error"]["code"], "NOT_FOUND");
+    let err = &json(&out.stderr)["error"];
+    assert_eq!(err["code"], "NOT_FOUND");
+    // The command names the link, so it reproduces the failed call.
+    assert_eq!(err["command"], "steelbore-no-such-helper --json");
+}
+
+/// Verifies: SBC-SRS-008, SBC-SRS-009
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_result_write_is_reported_on_stderr() {
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full opens");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_steelbore"));
+    for var in DETECTION_VARS {
+        cmd.env_remove(var);
+    }
+    let out = cmd
+        .args(["--version", "--format", "csv", "--print0"])
+        .stdout(full)
+        .output()
+        .expect("the steelbore binary runs");
+    assert_eq!(out.status.code(), Some(1));
+    let err = &json(&out.stderr)["error"];
+    assert_eq!(err["code"], "INTERNAL_ERROR");
+    assert_eq!(err["exit_code"], 1);
+    assert_eq!(err["hint"], "steelbore --version --format csv --print0");
 }
 
 // --- TTY and non-TTY --------------------------------------------------------
@@ -169,6 +196,21 @@ fn unknown_field_is_rejected_with_a_hint() {
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty(), "stdout carries data only");
     assert_eq!(json(&out.stderr)["error"]["code"], "INVALID_ARGUMENT");
+}
+
+/// Verifies: SBC-SRS-013
+#[test]
+fn version_csv_carries_the_attribution() {
+    let out = steelbore(&["--version", "--format", "csv"], &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).expect("UTF-8");
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("tool,version,maintainer,website"));
+    assert!(
+        lines
+            .next()
+            .is_some_and(|row| row.contains("Mohamed Hammad"))
+    );
 }
 
 /// Verifies: SBC-SRS-001

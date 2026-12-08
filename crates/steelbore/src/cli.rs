@@ -190,23 +190,46 @@ impl GlobalArgs {
     }
 }
 
-/// The output format a raw argument list asks for, read before parsing so
-/// that a parse error is reported in the format the caller wanted.
-pub fn prescan_format(args: &[OsString]) -> Option<Format> {
-    let mut iter = args.iter().filter_map(|a| a.to_str());
-    let mut found = None;
+/// The output flags a raw argument list asks for: the format and the
+/// colour choice, read before parsing so that a parse error is reported the
+/// way the caller wanted. Scanning stops at `--`.
+pub fn prescan(args: &[OsString]) -> OutputFlags {
+    let mut iter = args.iter().filter_map(|a| a.to_str()).peekable();
+    let mut flags = OutputFlags::default();
     while let Some(arg) = iter.next() {
-        if arg == "--" {
-            break;
-        } else if arg == "--json" {
-            found = Some(Format::Json);
-        } else if let Some(value) = arg.strip_prefix("--format=") {
-            found = Format::parse(value).or(found);
-        } else if arg == "--format" {
-            found = iter.next().and_then(Format::parse).or(found);
+        match arg {
+            "--" => break,
+            "--json" => flags.format = Some(Format::Json),
+            "--no-color" => flags.color = ColorChoice::Never,
+            "--format" | "--color" => {
+                // Take the next token only when it is a value: `--format
+                // --json` leaves `--json` to be scanned as a flag.
+                let value = iter.next_if(|next| !next.starts_with('-'));
+                if arg == "--format" {
+                    flags.format = value.and_then(Format::parse).or(flags.format);
+                } else {
+                    flags.color = value.and_then(parse_color).unwrap_or(flags.color);
+                }
+            }
+            _ => {
+                if let Some(value) = arg.strip_prefix("--format=") {
+                    flags.format = Format::parse(value).or(flags.format);
+                } else if let Some(value) = arg.strip_prefix("--color=") {
+                    flags.color = parse_color(value).unwrap_or(flags.color);
+                }
+            }
         }
     }
-    found
+    flags
+}
+
+fn parse_color(value: &str) -> Option<ColorChoice> {
+    match value {
+        "auto" => Some(ColorChoice::Auto),
+        "always" => Some(ColorChoice::Always),
+        "never" => Some(ColorChoice::Never),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -214,9 +237,9 @@ mod tests {
     use std::ffi::OsString;
 
     use clap::{CommandFactory, Parser};
-    use steelbore_core::Format;
+    use steelbore_core::{ColorChoice, Format};
 
-    use super::{Cli, prescan_format};
+    use super::{Cli, prescan};
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
@@ -267,21 +290,21 @@ mod tests {
     }
 
     #[test]
-    fn prescan_finds_the_requested_format() {
-        assert_eq!(
-            prescan_format(&args(&["--bogus", "--json"])),
-            Some(Format::Json)
-        );
-        assert_eq!(
-            prescan_format(&args(&["--format", "csv", "x"])),
-            Some(Format::Csv)
-        );
-        assert_eq!(
-            prescan_format(&args(&["--format=yaml"])),
-            Some(Format::Yaml)
-        );
-        assert_eq!(prescan_format(&args(&["--", "--json"])), None);
-        assert_eq!(prescan_format(&args(&["--format", "nope"])), None);
+    fn prescan_finds_the_requested_format_and_colour() {
+        let format = |list: &[&str]| prescan(&args(list)).format;
+        assert_eq!(format(&["--bogus", "--json"]), Some(Format::Json));
+        assert_eq!(format(&["--format", "csv", "x"]), Some(Format::Csv));
+        assert_eq!(format(&["--format=yaml"]), Some(Format::Yaml));
+        assert_eq!(format(&["--", "--json"]), None);
+        assert_eq!(format(&["--format", "nope"]), None);
+        // A missing value does not swallow the next flag.
+        assert_eq!(format(&["--format", "--json"]), Some(Format::Json));
+
+        let color = |list: &[&str]| prescan(&args(list)).color;
+        assert_eq!(color(&["--no-color", "--bogus"]), ColorChoice::Never);
+        assert_eq!(color(&["--color", "never"]), ColorChoice::Never);
+        assert_eq!(color(&["--color=always"]), ColorChoice::Always);
+        assert_eq!(color(&["--bogus"]), ColorChoice::Auto);
     }
 
     #[test]
