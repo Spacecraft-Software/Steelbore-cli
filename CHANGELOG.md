@@ -50,6 +50,12 @@ are announced here, in the interface control document and at run time
   `explain` are human-mode aliases.
 - CI: formatting, Clippy, tests, docs, the MSRV build, `cargo audit`,
   `cargo deny`, REUSE, the Nix build and a CR-byte gate.
+- Shell completion (PLAN P-025): `steelbore completion bash|zsh|fish|nushell`
+  prints a script that asks the hidden `steelbore __complete` for its
+  candidates at each Tab, so every registry command completes, drop-ins
+  installed later included, with flag values and multi-word names.
+  `completion ion` fails with `FEATURE_UNAVAILABLE`: Ion's completer has no
+  hook for one command's words, which the amended SBC-SRS-027 allows.
 
 ### Fixed
 

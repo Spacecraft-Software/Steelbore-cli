@@ -10,6 +10,7 @@
 //! Running a registered command that lives elsewhere arrives in PLAN M3.
 
 mod cli;
+mod complete;
 mod registry_cmd;
 
 use std::ffi::OsString;
@@ -128,19 +129,11 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         &registry_cmd::reserved_words(),
         &Registry::data_dirs(env),
     );
+    if let Some(status) = plain_text(&cli, sub, &registry, &command, out) {
+        return status;
+    }
     let mut warnings = registry_cmd::load_warnings(&skipped, &command);
-    let probe = ProcessProbe::default();
-    let result = match sub {
-        TopCommand::Command(CommandVerb::List(args)) | TopCommand::Commands(args) => {
-            Ok(registry_cmd::list(&registry, args.all))
-        }
-        TopCommand::Command(CommandVerb::Get(args)) | TopCommand::Explain(args) => {
-            registry_cmd::get(&registry, &args.name, &probe, &command)
-        }
-        TopCommand::Schema(args) => registry_cmd::schema(&registry, &args.path, &probe, &command),
-        TopCommand::Describe => Ok(registry_cmd::describe(&registry, &probe, &command)),
-        TopCommand::Other(words) => Err(Box::new(other_command(&registry, words, &command))),
-    };
+    let result = dispatch(sub, &registry, &command);
     let out = match sub {
         // The flags after an unknown command name belong to that command, so
         // clap leaves them in its words. Until a command takes them over,
@@ -160,6 +153,83 @@ fn run(argv0: &OsString, args: Vec<OsString>, env: &Environment) -> ExitStatus {
         Ok(reply) => respond(&cli, out, command, &fields_hint, reply),
         Err(err) => report(&err, out),
     }
+}
+
+/// Runs a command that answers with a result.
+fn dispatch(sub: &TopCommand, registry: &Registry, command: &str) -> Result<Reply, Box<AppError>> {
+    let probe = ProcessProbe::default();
+    match sub {
+        TopCommand::Command(CommandVerb::List(args)) | TopCommand::Commands(args) => {
+            Ok(registry_cmd::list(registry, args.all))
+        }
+        TopCommand::Command(CommandVerb::Get(args)) | TopCommand::Explain(args) => {
+            registry_cmd::get(registry, &args.name, &probe, command)
+        }
+        TopCommand::Schema(args) => registry_cmd::schema(registry, &args.path, &probe, command),
+        TopCommand::Describe => Ok(registry_cmd::describe(registry, &probe, command)),
+        TopCommand::Completion(args) => completion(args.shell, command).map(|script| Reply {
+            data: serde_json::json!({
+                "shell": complete::shell_name(args.shell),
+                "script": script,
+            }),
+            human: vec![script.trim_end().to_owned()],
+            warnings: Vec::new(),
+        }),
+        // Answered by `plain_text` before this is reached; an empty reply
+        // keeps the match whole without a panic.
+        TopCommand::Complete(_) => Ok(Reply {
+            data: serde_json::Value::Array(Vec::new()),
+            human: Vec::new(),
+            warnings: Vec::new(),
+        }),
+        TopCommand::Other(words) => Err(Box::new(other_command(registry, words, command))),
+    }
+}
+
+/// Answers the commands whose output a shell reads as it is, not as a
+/// result: the candidates for `__complete`, and the script `completion`
+/// prints unless a format is named. `None` for every other command.
+fn plain_text(
+    cli: &Cli,
+    sub: &TopCommand,
+    registry: &Registry,
+    command: &str,
+    out: Output,
+) -> Option<ExitStatus> {
+    match sub {
+        // This runs on every Tab: it answers with words or nothing, and a
+        // broken manifest is reported by the commands, not at the prompt.
+        TopCommand::Complete(args) => {
+            let mut words = complete::candidates(registry, &args.words).join("\n");
+            if !words.is_empty() {
+                words.push('\n');
+            }
+            Some(emit_text(&words))
+        }
+        TopCommand::Completion(args) if !(cli.global.json || cli.global.format.is_some()) => {
+            Some(match completion(args.shell, command) {
+                Ok(script) => emit_text(script),
+                Err(err) => report(&err, out),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The completion script for `shell`, or why there is none.
+fn completion(shell: cli::Shell, command: &str) -> Result<&'static str, Box<AppError>> {
+    complete::script(shell).ok_or_else(|| {
+        Box::new(AppError::new(
+            ErrorCode::FeatureUnavailable,
+            format!(
+                "no completion for `{}`: that shell's completer offers only command \
+                 names and paths, with no hook for one command's words",
+                complete::shell_name(shell)
+            ),
+            "steelbore completion nushell",
+            command,
+        ))
+    })
 }
 
 /// The error for a first word clap does not know: a registered command

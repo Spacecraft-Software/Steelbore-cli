@@ -30,6 +30,7 @@ Pre-release (plan milestone M2). The binary answers:
 | `steelbore command get <name>` | One command: kind, owner, source manifest, examples, the tool's own description | no |
 | `steelbore schema [<path>]` | JSON Schema (Draft 2020-12) of every command, or of those under a path | no |
 | `steelbore describe` | Compact manifest of every command and the global flags | no |
+| `steelbore completion <shell>` | Completion script for `bash`, `zsh`, `fish` or `nushell`, printed bare unless `--json`/`--format` is named; `ion` fails with `FEATURE_UNAVAILABLE` | no |
 | `steelbore --version` | Tool, version, maintainer and project URL as data | no |
 | `steelbore --help` | Usage, with examples | no |
 

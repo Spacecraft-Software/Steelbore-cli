@@ -80,7 +80,7 @@ pub fn reserved_words() -> Vec<String> {
 ///
 /// The tree is built first, so each leaf carries the global flags it
 /// accepts as well as its own.
-fn leaves() -> Vec<(String, clap::Command)> {
+pub fn leaves() -> Vec<(String, clap::Command)> {
     fn walk(prefix: &str, cmd: &clap::Command, out: &mut Vec<(String, clap::Command)>) {
         for sub in cmd
             .get_subcommands()
@@ -196,6 +196,13 @@ fn output_schema(name: &str) -> Value {
     match name {
         "command list" => json!({ "type": "array", "items": summary_row }),
         "schema" => json!({ "type": "array", "items": { "type": "object" } }),
+        "completion" => json!({
+            "type": "object",
+            "properties": {
+                "shell": { "type": "string" },
+                "script": { "type": "string" }
+            }
+        }),
         _ => json!({ "type": "object" }),
     }
 }
@@ -619,7 +626,16 @@ mod tests {
     #[test]
     fn builtins_are_valid_manifests_with_two_examples_one_json() {
         let names: Vec<String> = builtins().into_iter().map(|m| m.name).collect();
-        assert_eq!(names, ["command list", "command get", "schema", "describe"]);
+        assert_eq!(
+            names,
+            [
+                "command list",
+                "command get",
+                "schema",
+                "describe",
+                "completion"
+            ]
+        );
         for m in builtins() {
             m.validate().expect("valid");
             assert!(m.examples.len() >= 2, "{}", m.name);
@@ -662,7 +678,7 @@ mod tests {
         assert!(reply.human.contains(&"Tools:".to_owned()));
         assert_eq!(
             list(&registry(), true).data.as_array().map(Vec::len),
-            Some(8)
+            Some(9)
         );
     }
 
@@ -718,7 +734,7 @@ mod tests {
     fn schema_covers_every_listed_command_with_typed_parameters() {
         let reply = schema(&registry(), &[], &probe(), "t").expect("schema");
         let docs = reply.data.as_array().expect("array");
-        assert_eq!(docs.len(), 7);
+        assert_eq!(docs.len(), 8);
         for doc in docs {
             assert_eq!(
                 doc["$schema"],
@@ -762,7 +778,7 @@ mod tests {
     fn describe_lists_every_command_and_the_global_flags() {
         let reply = describe(&registry(), &probe(), "t");
         let commands = reply.data["commands"].as_array().expect("commands");
-        assert_eq!(commands.len(), 7);
+        assert_eq!(commands.len(), 8);
         assert!(commands.iter().all(|c| c.get("aliases").is_none()));
         let flags = reply.data["global_flags"].as_array().expect("flags");
         for flag in [
