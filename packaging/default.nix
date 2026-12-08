@@ -24,6 +24,7 @@ rustPlatform.buildRustPackage {
       ../clippy.toml
       ../README.md
       ../crates
+      ../schemas
     ];
   };
 

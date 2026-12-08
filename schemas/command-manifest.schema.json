@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Spacecraft-Software/Steelbore-cli/blob/main/schemas/command-manifest.schema.json",
+  "title": "Steelbore command manifest, format 1",
+  "description": "One command in steelbore/commands.d/<name>.toml on XDG_DATA_DIRS. Written in TOML; this schema describes the decoded document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "summary", "kind", "group", "owner"],
+  "properties": {
+    "schema": {
+      "description": "Manifest format version.",
+      "type": "integer",
+      "const": 1
+    },
+    "name": {
+      "description": "Canonical command path, such as \"theme set\" or \"vacuum\".",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$"
+    },
+    "summary": {
+      "description": "One line.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 72,
+      "pattern": "^[^\\n]*$"
+    },
+    "kind": {
+      "description": "How the command is executed.",
+      "type": "string",
+      "enum": ["builtin", "provider", "external", "game", "internal"]
+    },
+    "group": {
+      "description": "Where the command comes from; `internal` exactly when kind is `internal`.",
+      "type": "string",
+      "enum": ["core", "flavor", "tool", "game", "internal"]
+    },
+    "exec": {
+      "description": "argv prefix; required and non-empty for `external` and `game`, absent otherwise. The program is found on PATH when run.",
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "prefixItems": [{ "type": "string", "minLength": 1 }]
+    },
+    "aliases": {
+      "description": "Human-mode aliases; never shown in JSON, schema or describe.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$" }
+    },
+    "flavors": {
+      "description": "Flavors the entry applies to (os-release VARIANT_ID); [\"*\"] for all.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "default": ["*"]
+    },
+    "mutates": {
+      "description": "Changes system or user state.",
+      "type": "boolean",
+      "default": false
+    },
+    "privileged": {
+      "description": "Needs root or a privilege helper.",
+      "type": "boolean",
+      "default": false
+    },
+    "describes": {
+      "description": "The command answers `describe --json` and `schema --json`.",
+      "type": "boolean",
+      "default": false
+    },
+    "owner": {
+      "description": "Package or project that ships the command.",
+      "type": "string",
+      "minLength": 1
+    },
+    "docs_url": {
+      "description": "Documentation URL.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "examples": {
+      "description": "Example invocations, at least one with --json.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "enum": ["external", "game"] } } },
+      "then": { "required": ["exec"] },
+      "else": { "not": { "required": ["exec"] } }
+    }
+  ]
+}

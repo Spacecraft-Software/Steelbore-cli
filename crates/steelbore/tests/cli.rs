@@ -34,8 +34,27 @@ fn run_as(program: &Path, args: &[&str], vars: &[(&str, &str)]) -> Output {
     for var in DETECTION_VARS {
         cmd.env_remove(var);
     }
+    // Every run sees the fixture registry, and the fixture tool on PATH.
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs = vec![fixtures.join("bin")];
+    dirs.extend(std::env::split_paths(&path));
+    cmd.env("XDG_DATA_DIRS", fixtures.join("share"));
+    cmd.env("PATH", std::env::join_paths(dirs).expect("PATH joins"));
     cmd.envs(vars.iter().copied());
     cmd.output().expect("the steelbore binary runs")
+}
+
+/// The diagnostics on stderr, one JSON object per line.
+#[expect(
+    clippy::expect_used,
+    reason = "a test helper; a line that is not JSON is a test failure"
+)]
+fn diagnostics(stderr: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
+        .collect()
 }
 
 fn steelbore(args: &[&str], vars: &[(&str, &str)]) -> Output {
@@ -220,6 +239,98 @@ fn fields_narrow_the_data() {
     let data = &json(&out.stdout)["data"];
     assert!(data["version"].is_string());
     assert!(data.get("tool").is_none());
+}
+
+// --- Registry and discovery -------------------------------------------------
+
+/// Verifies: SBC-SRS-018, SBC-SRS-020, SBC-SRS-023, SBC-SRS-024
+#[test]
+fn command_list_reads_drop_ins_and_skips_a_broken_one() {
+    let out = steelbore(&["command", "list", "--json"], &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let rows = json(&out.stdout)["data"].clone();
+    let names: Vec<&str> = rows
+        .as_array()
+        .expect("rows")
+        .iter()
+        .filter_map(|r| r["name"].as_str())
+        .collect();
+    assert!(names.contains(&"command list") && names.contains(&"fake-tool"));
+    assert!(!names.contains(&"fake-helper"), "internal is hidden");
+    let warnings = diagnostics(&out.stderr);
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0]["diagnostic"]["code"], "MANIFEST_SKIPPED");
+    assert!(
+        warnings[0]["diagnostic"]["file"]
+            .as_str()
+            .is_some_and(|f| f.ends_with("broken.toml"))
+    );
+
+    let all = json(&steelbore(&["commands", "--all"], &[]).stdout);
+    assert!(
+        all["data"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r["name"] == "fake-helper"))
+    );
+}
+
+/// Verifies: SBC-SRS-025, SBC-SRS-026
+#[test]
+fn command_get_merges_the_tools_own_description() {
+    let out = steelbore(&["command", "get", "fake"], &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let data = &json(&out.stdout)["data"];
+    assert_eq!(data["name"], "fake-tool");
+    assert!(
+        data["source"]
+            .as_str()
+            .is_some_and(|s| s.ends_with("fake-tool.toml"))
+    );
+    assert_eq!(data["description"]["asked"], "describe");
+    assert!(data.get("aliases").is_none(), "aliases stay out of JSON");
+
+    let missing = steelbore(&["explain", "nope"], &[]);
+    assert_eq!(missing.status.code(), Some(3));
+    let errors = diagnostics(&missing.stderr);
+    let err = &errors.last().expect("an error")["error"];
+    assert_eq!(err["code"], "NOT_FOUND");
+    assert_eq!(err["hint"], "steelbore command list");
+}
+
+/// Verifies: SBC-SRS-010, SBC-SRS-011
+#[test]
+fn schema_and_describe_cover_the_registry() {
+    let schema = json(&steelbore(&["schema"], &[]).stdout);
+    let docs = schema["data"].as_array().expect("schema documents");
+    let fake = docs
+        .iter()
+        .find(|d| d["command"] == "steelbore fake-tool")
+        .expect("the drop-in");
+    assert_eq!(fake["tool_schema"]["asked"], "schema");
+    assert!(
+        docs.iter()
+            .all(|d| d["examples"].as_array().is_some_and(|e| !e.is_empty()))
+    );
+
+    let describe = json(&steelbore(&["describe"], &[]).stdout);
+    let names: Vec<&str> = describe["data"]["commands"]
+        .as_array()
+        .expect("commands")
+        .iter()
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    assert!(names.contains(&"steelbore schema") && names.contains(&"steelbore fake-tool"));
+}
+
+/// Verifies: SBC-SRS-008, SBC-SRS-009
+#[test]
+fn a_registered_external_command_is_not_run_yet() {
+    let out = steelbore(&["fake-tool", "status"], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let errors = diagnostics(&out.stderr);
+    let err = &errors.last().expect("an error")["error"];
+    assert_eq!(err["code"], "FEATURE_UNAVAILABLE");
+    assert_eq!(err["hint"], "steelbore command get fake-tool");
 }
 
 // --- Cross-shell ------------------------------------------------------------
