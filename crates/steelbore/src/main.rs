@@ -184,12 +184,13 @@ fn version(cli: &Cli, out: Output, command: String) -> ExitStatus {
             report(&err, out)
         }
         // The result is not retried: stdout already failed once. stderr may
-        // still work, so the failure is reported there.
+        // still work, so the failure is reported there; the hint is the same
+        // command, to run again once stdout can be written.
         Err(e @ (RenderError::Io(_) | RenderError::Serialize(_))) => {
             let err = AppError::new(
                 ErrorCode::InternalError,
                 e.to_string(),
-                "check that stdout is open and writable, then run the command again",
+                command.clone(),
                 command,
             );
             report(&err, out)

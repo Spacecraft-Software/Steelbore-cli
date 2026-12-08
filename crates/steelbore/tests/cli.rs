@@ -135,6 +135,7 @@ fn a_failed_result_write_is_reported_on_stderr() {
     let err = &json(&out.stderr)["error"];
     assert_eq!(err["code"], "INTERNAL_ERROR");
     assert_eq!(err["exit_code"], 1);
+    assert_eq!(err["hint"], "steelbore --version --format csv --print0");
 }
 
 // --- TTY and non-TTY --------------------------------------------------------
