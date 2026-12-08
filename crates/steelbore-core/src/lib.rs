@@ -4,22 +4,53 @@
 //! Shared core of the `steelbore` command.
 //!
 //! The `steelbore` binary is a thin front end; everything it decides lives
-//! here so that it can be tested without spawning a process. As the plan
-//! lands this crate grows the Spacecraft CLI Standard plumbing (output-mode
-//! detection, the JSON envelope, exit codes), the command registry read from
-//! `steelbore/commands.d/` on `XDG_DATA_DIRS`, and flavor detection from
-//! `/etc/os-release`.
+//! here so that it can be tested without spawning a process. This crate
+//! carries the Spacecraft Software CLI Standard plumbing:
 //!
-//! Today it carries only the project identity that `--version` reports
-//! (Standard §15.2). Every value comes from the workspace manifest, so there
-//! is one place to change it. The tool's name is not here: it is the binary
+//! - [`Environment`]: the variables and stream kinds every decision reads.
+//! - [`Output`]: the §5 output-mode cascade, colour, accessible mode and
+//!   the severity floor.
+//! - [`Response`] and [`write_response`]: the §6 envelope on stdout.
+//! - [`AppError`] and [`ExitStatus`]: the §4 structured error and exit
+//!   codes; [`Diagnostic`] for warnings and notes.
+//! - [`multicall`]: `steelbore-<name>` links.
+//!
+//! The command registry (`steelbore/commands.d/` on `XDG_DATA_DIRS`) and
+//! flavor detection from `/etc/os-release` arrive in later milestones.
+//!
+//! Every identity value comes from the workspace manifest, so there is one
+//! place to change it. The tool's name is not here: it is the binary
 //! crate's package name, which only that crate can read.
 //!
 //! # Examples
 //!
 //! ```
+//! use steelbore_core::{Environment, Format, Output, OutputFlags, OutputMode};
+//!
+//! // An agent gets JSON even at a terminal.
+//! let env = Environment::empty()
+//!     .with_var("AI_AGENT", "claude-code_2-1-218_agent")
+//!     .with_terminals(true, true);
+//! let out = Output::resolve(&OutputFlags::default(), &env);
+//! assert_eq!(out.mode, OutputMode::Machine(Format::Json));
 //! assert_eq!(steelbore_core::MAINTAINER, env!("CARGO_PKG_AUTHORS"));
 //! ```
+
+mod diagnostic;
+mod env;
+mod envelope;
+mod error;
+mod exit;
+mod mode;
+pub mod multicall;
+pub mod time;
+
+pub use diagnostic::{Diagnostic, Severity};
+pub use env::Environment;
+pub use envelope::{Metadata, RenderError, RenderOptions, Response, write_response};
+pub use error::{AppError, ErrorCode};
+pub use exit::ExitStatus;
+pub use mode::{ColorChoice, ExploreFallback, Format, Output, OutputFlags, OutputMode};
 
 /// Version of the workspace, taken from the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

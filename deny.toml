@@ -9,10 +9,14 @@
 all-features = true
 
 [licenses]
-# Empty while the workspace has no dependencies. Widen it only as a
-# dependency lands (`cargo deny list`), never ahead, and only with licences
-# compatible with GPL-3.0-or-later.
-allow = []
+# Exactly the licences the dependency graph uses (`cargo deny list`), each
+# compatible with GPL-3.0-or-later. Widen it only as a dependency needs it.
+allow = [
+  "Apache-2.0",  # clap, serde, indexmap, … (dual with MIT)
+  "MIT",         # clap, serde, jiff, zmij, …
+  "Unicode-3.0", # unicode-ident's Unicode data tables
+  "Zlib",        # foldhash (hashbrown's default hasher)
+]
 # The workspace crates are unpublished (`publish = false`); accept their own
 # licence.
 private = { ignore = true }

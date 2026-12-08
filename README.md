@@ -9,8 +9,10 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 the OS's own commands and the Spacecraft Software tools, on every Steelbore OS
 flavor.
 
-Status: **pre-release, M0 (repository foundation).** The binary builds and
-answers `--version` and `--help`; no command is implemented yet. The product
+Status: **pre-release, M1 (core CLI).** The binary carries the Spacecraft
+Software CLI Standard plumbing (global flags, output modes, the JSON
+envelope, exit codes, structured errors) and answers `--version` and
+`--help`; no command is implemented yet. The product
 requirements and the plan are kept in
 [Spacecraft-Software/Docs](https://github.com/Spacecraft-Software/Docs)
 (`steelbore-cli/`); the requirement list is in [`AGENTS.md`](AGENTS.md).
