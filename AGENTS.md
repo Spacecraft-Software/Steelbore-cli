@@ -180,7 +180,7 @@ cache is dropped) with `hyperfine`.
 | SBC-SRS-024 | `steelbore command list` shall omit internal commands unless `--all` is given. | Internal helpers would bury the commands people use. | NEED-001 | M | T | draft |
 | SBC-SRS-025 | `steelbore command get <name>` shall report the command's summary, kind, owner, source manifest and examples. | This is the one place a user learns what a command is and where it came from. | NEED-001 | M | T | draft |
 | SBC-SRS-026 | When `command get` names an external tool that answers `describe --json`, `steelbore command get` shall include that tool's own description. | The tool knows its own surface better than any copy of it. | NEED-001 | E | T | draft |
-| SBC-SRS-027 | The `steelbore` binary shall generate shell completions for Nushell, Bash, Ion, Fish and Zsh. | These are the shells Steelbore OS users run. | NEED-001; Standard §7 | E | T | draft |
+| SBC-SRS-027 | The `steelbore` binary shall generate shell completions for Nushell, Bash, Fish and Zsh, and for Ion once Ion offers per-command completion; until then `steelbore completion ion` shall fail with `FEATURE_UNAVAILABLE`. | These are the shells Steelbore OS users run. Ion's completer offers only command names and paths, so no script can complete `steelbore`'s words in it. | NEED-001; Standard §7 | E | T | draft |
 | SBC-SRS-028 | Generated completions shall include every command in the registry. | Completions that miss drop-in commands hide them. | NEED-001 | E | T | draft |
 
 ### Flavors

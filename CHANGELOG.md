@@ -74,6 +74,9 @@ are announced here, in the interface control document and at run time
   fronted tool (SBC-SRS-068).
 - NOTICE and SECURITY describe running programs and the MCP server as
   planned, not current.
+- Requirements: SBC-SRS-027 covers Ion once its shell offers per-command
+  completion. Until then, the `completion` command planned in PLAN P-025
+  is to answer `steelbore completion ion` with `FEATURE_UNAVAILABLE`.
 - Registry: a FIFO or other non-regular file in `commands.d/` is passed
   over instead of blocking the load; a drop-in whose name begins with one
   of steelbore's own words (`command`, `schema`, `describe` and the hidden
