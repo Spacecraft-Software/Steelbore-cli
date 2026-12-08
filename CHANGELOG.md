@@ -81,7 +81,8 @@ are announced here, in the interface control document and at run time
   be reached.
 - A tool asked to describe itself runs in its own process group, and a
   missed deadline stops the whole group, so a background process it left
-  behind no longer outlives the probe.
+  behind no longer outlives the probe. On Linux the tool stays unreaped
+  until then, so the signal can never reach a group that reused its ID.
 - `schema` lists the global flags each builtin accepts and gives a
   required list its `minItems`; `steelbore command --help` shows examples.
 - A closed pipe found while JSON is being written ends the run quietly,

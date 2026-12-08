@@ -123,26 +123,34 @@ impl Probe for ProcessProbe {
                 self.timeout.as_secs()
             )
         };
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) if Instant::now() >= deadline => {
-                    stop(&mut child);
+        loop {
+            match has_exited(&mut child) {
+                Ok(true) => break,
+                Ok(false) if Instant::now() >= deadline => {
+                    stop(&mut child, true);
                     return Err(too_slow());
                 }
-                Ok(None) => thread::sleep(Duration::from_millis(10)),
-                Err(e) => return Err(format!("cannot wait for `{program}`: {e}")),
+                Ok(false) => thread::sleep(Duration::from_millis(10)),
+                Err(e) => {
+                    stop(&mut child, true);
+                    return Err(format!("cannot wait for `{program}`: {e}"));
+                }
             }
-        };
+        }
         let bytes = receive
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|_timeout| {
                 // The tool exited, but something it started still holds
                 // the pipe: stopping the group closes it and ends the reader.
-                stop(&mut child);
+                stop(&mut child, EXIT_LEAVES_ZOMBIE);
                 too_slow()
             })?
             .map_err(|e| format!("cannot read `{program}`'s answer: {e}"))?;
+        // Reaped only now: until here the tool's ID stayed taken, so no
+        // group kill above could reach a stranger's group.
+        let status = child
+            .wait()
+            .map_err(|e| format!("cannot wait for `{program}`: {e}"))?;
         if bytes.len() as u64 > ANSWER_MAX_BYTES {
             return Err(format!(
                 "`{program}` answered with more than {ANSWER_MAX_BYTES} bytes"
@@ -157,15 +165,44 @@ impl Probe for ProcessProbe {
     }
 }
 
-/// Kills the tool and, on Unix, every process in its group, then reaps it.
-fn stop(child: &mut std::process::Child) {
-    #[cfg(unix)]
+/// Whether [`has_exited`] leaves an exited tool unreaped. On Linux it does
+/// (`waitid` with `WNOWAIT`); elsewhere `try_wait` reaps it.
+const EXIT_LEAVES_ZOMBIE: bool = cfg!(target_os = "linux");
+
+/// Whether the tool has exited. On Linux the tool is left a zombie, so its
+/// process ID, and with it the ID of its group, cannot be given to another
+/// process until [`std::process::Child::wait`] reaps it.
+fn has_exited(child: &mut std::process::Child) -> std::io::Result<bool> {
+    #[cfg(target_os = "linux")]
     {
-        // The group exists while any member lives; once all are gone the
-        // call fails harmlessly with ESRCH.
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        waitid(WaitId::Pid(Pid::from_child(child)), options)
+            .map(|status| status.is_some())
+            .map_err(std::io::Error::from)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        child.try_wait().map(|status| status.is_some())
+    }
+}
+
+/// Kills the tool and, on Unix, every process in its group, then reaps it.
+///
+/// `unreaped` says the tool has not been reaped yet. Only then is the
+/// group signalled: a reaped tool's ID is free, and a group by that number
+/// may belong to someone else. A process that left the group (`setsid`)
+/// is beyond reach either way.
+fn stop(child: &mut std::process::Child, unreaped: bool) {
+    #[cfg(unix)]
+    if unreaped {
+        // The tool leads the group and is unreaped, so the group ID is its
+        // own; once every member has gone the call fails with ESRCH.
         let group = rustix::process::Pid::from_child(child);
         let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
     }
+    #[cfg(not(unix))]
+    let _ = unreaped;
     let _ = child.kill();
     let _ = child.wait();
 }
