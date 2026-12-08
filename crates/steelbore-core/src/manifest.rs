@@ -119,6 +119,10 @@ pub struct Manifest {
     #[serde(default)]
     pub privileged: bool,
     /// Whether the command answers `describe --json` and `schema --json`.
+    ///
+    /// Setting it promises that both are side-effect free, as the CLI
+    /// Standard requires: `steelbore` runs them during `command get`,
+    /// `schema` and `describe`.
     #[serde(default)]
     pub describes: bool,
     /// The package or project that ships the command.
@@ -206,8 +210,30 @@ impl Manifest {
                 return invalid(format!("alias {alias:?} is not a command path"));
             }
         }
-        let summary = self.summary.trim();
-        if summary.is_empty() || summary.contains('\n') {
+        // Text that human mode prints to a terminal carries no control
+        // characters: an escape sequence in a summary would run in the
+        // reader's terminal, and a carriage return could rewrite the line.
+        let texts = [
+            ("summary", self.summary.as_str()),
+            ("owner", self.owner.as_str()),
+            ("docs_url", self.docs_url.as_deref().unwrap_or("")),
+        ];
+        let lists = [
+            ("exec", &self.exec),
+            ("examples", &self.examples),
+            ("flavors", &self.flavors),
+        ];
+        let texts = texts.into_iter().chain(
+            lists
+                .into_iter()
+                .flat_map(|(field, items)| items.iter().map(move |i| (field, i.as_str()))),
+        );
+        for (field, text) in texts {
+            if text.chars().any(char::is_control) {
+                return invalid(format!("`{field}` contains a control character"));
+            }
+        }
+        if self.summary.trim().is_empty() {
             return invalid("`summary` must be one non-empty line".to_owned());
         }
         if self.summary.chars().count() > SUMMARY_MAX {
@@ -316,6 +342,14 @@ examples = ["steelbore vacuum report", "steelbore vacuum report --json"]
             with(VACUUM, "\"tool\"", "\"internal\""),
             with(VACUUM, "https://github", "http://github"),
             with(VACUUM, "\"vac\"", "\"Vac\""),
+            with(
+                VACUUM,
+                "Recover disk space",
+                "Recover\\u001b]52;c;eA==\\u0007",
+            ),
+            with(VACUUM, "Recover disk space", "Recover\\rspace"),
+            with(VACUUM, "owner = \"vacuum\"", "owner = \"vac\\nuum\""),
+            with(VACUUM, "report --json", "report\\u009b--json"),
             "not toml = = 1".to_owned(),
         ];
         for text in rejected {

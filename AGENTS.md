@@ -131,8 +131,9 @@ row and is marked `withdrawn`. Change a requirement's text in its own pull
 request, never as a side effect of code work.
 
 All rows are `draft` until gate G1 (§19.4) baselines the set. Mark evidence
-with `Verifies: SBC-SRS-nnn` on the test or check that proves a requirement,
-and move its status to `verified` in the pull request that lands that
+with `Verifies: SBC-SRS-nnn` on the test or check that proves a requirement;
+until G1 those tags are the record of what is proved. From G1 on, move a
+requirement's status to `verified` in the pull request that lands its
 evidence.
 
 **Legend.** Priority: **M** mandatory, **E** expected (Standard §20.3).

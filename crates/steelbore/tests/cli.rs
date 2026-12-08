@@ -243,7 +243,7 @@ fn fields_narrow_the_data() {
 
 // --- Registry and discovery -------------------------------------------------
 
-/// Verifies: SBC-SRS-018, SBC-SRS-020, SBC-SRS-023, SBC-SRS-024
+/// Verifies: SBC-SRS-018, SBC-SRS-020, SBC-SRS-024
 #[test]
 fn command_list_reads_drop_ins_and_skips_a_broken_one() {
     let out = steelbore(&["command", "list", "--json"], &[]);

@@ -9,13 +9,18 @@
 //! one: it runs the tool with stdin closed, stderr discarded and a deadline,
 //! and accepts only a JSON answer on stdout with exit status 0.
 //!
-//! [`query_all`] asks several tools at once, one thread each. The work is a
-//! wait on another process, so the threads overlap the waits rather than
-//! compete for a core; the number of tools is small (one per installed
-//! Spacecraft tool), so a pool would add nothing.
+//! [`query_all`] asks several tools at once, one thread each, at most
+//! [`MAX_CONCURRENT`] at a time. The work is a wait on another process, so
+//! the threads overlap the waits rather than compete for a core.
+//!
+//! Every answer is bounded: [`ANSWER_MAX_BYTES`] of output, and the
+//! deadline covers both the tool's exit and the end of its output, so a
+//! tool that leaves a background process holding its stdout cannot hang
+//! the caller.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +28,14 @@ use serde_json::Value;
 
 /// How long a tool gets to answer before it is stopped.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The largest answer read, in bytes. A schema document is tens of
+/// kilobytes; a tool that writes more is not answering the question, and
+/// its output is not held in memory whole.
+pub const ANSWER_MAX_BYTES: u64 = 1024 * 1024;
+
+/// The most tools asked at the same time; the rest wait for a free slot.
+pub const MAX_CONCURRENT: usize = 8;
 
 /// The two questions a tool can be asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,31 +98,48 @@ impl Probe for ProcessProbe {
             .map_err(|e| format!("cannot run `{program}`: {e}"))?;
         // Read stdout on its own thread: a tool that writes more than the
         // pipe holds would otherwise block, and never exit, while we wait.
-        let mut stdout = child.stdout.take().ok_or("no stdout pipe")?;
-        let reader = thread::spawn(move || {
+        // The bytes come back over a channel, so the wait for them has a
+        // deadline too: a descendant that keeps the pipe open is left
+        // behind rather than waited for.
+        let stdout = child.stdout.take().ok_or("no stdout pipe")?;
+        let (send, receive) = mpsc::channel();
+        thread::spawn(move || {
             let mut buf = Vec::new();
-            stdout.read_to_end(&mut buf).map(|_| buf)
+            let read = stdout
+                .take(ANSWER_MAX_BYTES + 1)
+                .read_to_end(&mut buf)
+                .map(|_| buf);
+            // The receiver is gone only when the deadline passed.
+            let _ = send.send(read);
         });
         let deadline = Instant::now() + self.timeout;
+        let too_slow = || {
+            format!(
+                "`{program}` did not answer within {} s",
+                self.timeout.as_secs()
+            )
+        };
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) if Instant::now() >= deadline => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!(
-                        "`{program}` did not answer within {} s",
-                        self.timeout.as_secs()
-                    ));
+                    return Err(too_slow());
                 }
                 Ok(None) => thread::sleep(Duration::from_millis(10)),
                 Err(e) => return Err(format!("cannot wait for `{program}`: {e}")),
             }
         };
-        let bytes = reader
-            .join()
-            .map_err(|_panic| "the reader thread failed".to_owned())?
+        let bytes = receive
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_timeout| too_slow())?
             .map_err(|e| format!("cannot read `{program}`'s answer: {e}"))?;
+        if bytes.len() as u64 > ANSWER_MAX_BYTES {
+            return Err(format!(
+                "`{program}` answered with more than {ANSWER_MAX_BYTES} bytes"
+            ));
+        }
         if !status.success() {
             return Err(format!("`{program} {}` failed: {status}", question.verb()));
         }
@@ -129,26 +159,27 @@ fn unwrap_envelope(doc: Value) -> Value {
     }
 }
 
-/// Asks every tool in `execs` the same question at once; the answers come
-/// back in the same order.
+/// Asks every tool in `execs` the same question, [`MAX_CONCURRENT`] at a
+/// time; the answers come back in the same order.
 pub fn query_all(
     probe: &dyn Probe,
     execs: &[&[String]],
     question: Question,
 ) -> Vec<Result<Value, String>> {
-    thread::scope(|scope| {
-        let handles: Vec<_> = execs
-            .iter()
-            .map(|exec| scope.spawn(move || probe.ask(exec, question)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| {
+    let mut answers = Vec::with_capacity(execs.len());
+    for batch in execs.chunks(MAX_CONCURRENT) {
+        thread::scope(|scope| {
+            let handles: Vec<_> = batch
+                .iter()
+                .map(|exec| scope.spawn(move || probe.ask(exec, question)))
+                .collect();
+            answers.extend(handles.into_iter().map(|h| {
                 h.join()
-                    .unwrap_or_else(|_| Err("the probe panicked".to_owned()))
-            })
-            .collect()
-    })
+                    .unwrap_or_else(|_panic| Err("the probe panicked".to_owned()))
+            }));
+        });
+    }
+    answers
 }
 
 #[cfg(test)]
@@ -197,6 +228,9 @@ mod tests {
             (sh("exit 3"), "failed"),
             (sh("echo not json"), "JSON"),
             (sh("sleep 5"), "did not answer"),
+            // Exits at once, but a background child keeps stdout open.
+            (sh("sleep 5 & exit 0"), "did not answer"),
+            (sh("head -c 1100000 /dev/zero"), "more than"),
             (vec!["steelbore-no-such-program".to_owned()], "cannot run"),
             (Vec::new(), "no program"),
         ];
@@ -206,6 +240,19 @@ mod tests {
                 .expect_err("the probe fails");
             assert!(err.contains(expected), "{err:?} lacks {expected:?}");
         }
+    }
+
+    #[test]
+    fn more_tools_than_slots_are_all_answered_in_order() {
+        let probe = ProcessProbe::default();
+        let execs: Vec<Vec<String>> = (0..super::MAX_CONCURRENT + 3)
+            .map(|i| sh(&format!("echo {i}")))
+            .collect();
+        let refs: Vec<&[String]> = execs.iter().map(Vec::as_slice).collect();
+        let answers = query_all(&probe, &refs, Question::Describe);
+        let values: Vec<Value> = answers.into_iter().map(|a| a.expect("answers")).collect();
+        let expected: Vec<Value> = (0..super::MAX_CONCURRENT + 3).map(Value::from).collect();
+        assert_eq!(values, expected);
     }
 
     #[test]

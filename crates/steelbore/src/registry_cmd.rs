@@ -382,6 +382,13 @@ pub fn get(
         human.push("examples:".to_owned());
         human.extend(m.examples.iter().map(|e| format!("  {e}")));
     }
+    if let Some(description) = data.get("description") {
+        // The tool's own words, as it gave them; JSON escapes any control
+        // character it may contain.
+        human.push("description (from the tool):".to_owned());
+        let text = serde_json::to_string_pretty(description).unwrap_or_default();
+        human.extend(text.lines().map(|l| format!("  {l}")));
+    }
     Ok(Reply {
         data,
         human,
@@ -622,6 +629,13 @@ mod tests {
     fn get_reports_the_entry_and_the_tools_own_description() {
         let p = probe();
         let reply = get(&registry(), &["vacuum".to_owned()], &p, "t").expect("found");
+        assert!(
+            reply
+                .human
+                .iter()
+                .any(|l| l.contains("\"asked\": \"describe\"")),
+            "the human view shows the tool's description too"
+        );
         assert_eq!(reply.data["kind"], "external");
         assert_eq!(reply.data["source"], "builtin");
         assert_eq!(reply.data["description"]["asked"], "describe");

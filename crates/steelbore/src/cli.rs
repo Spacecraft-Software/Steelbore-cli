@@ -69,12 +69,18 @@ pub enum TopCommand {
     #[command(subcommand)]
     Command(CommandVerb),
 
-    /// `command list` (human-mode alias).
-    #[command(hide = true)]
+    /// List the commands; the human-mode alias of `command list`.
+    #[command(hide = true, after_help = after_help!(
+        "steelbore commands",
+        "steelbore commands --all --json",
+    ))]
     Commands(ListArgs),
 
-    /// `command get` (human-mode alias).
-    #[command(hide = true)]
+    /// Show one command; the human-mode alias of `command get`.
+    #[command(hide = true, after_help = after_help!(
+        "steelbore explain schema",
+        "steelbore explain command list --json",
+    ))]
     Explain(GetArgs),
 
     /// Print the JSON Schema of every command, or of the commands under a path.

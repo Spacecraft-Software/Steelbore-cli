@@ -25,8 +25,8 @@ use steelbore_core::{
     OutputFlags, RenderError, Response, Severity, VERSION, WEBSITE, write_response,
 };
 
-use steelbore_core::Registry;
 use steelbore_core::probe::ProcessProbe;
+use steelbore_core::{Kind, Registry};
 
 use crate::cli::{Cli, CommandVerb, TopCommand, prescan};
 use crate::registry_cmd::Reply;
@@ -170,6 +170,16 @@ fn other_command(registry: &Registry, words: &[OsString], command: &str) -> AppE
         .rev()
         .find_map(|n| registry.find(&words[..n].join(" ")));
     match found {
+        // A builtin lands here only when `--` kept clap from matching it.
+        Some(entry) if entry.manifest.kind == Kind::Builtin => AppError::new(
+            ErrorCode::InvalidArgument,
+            format!(
+                "`{}` is a steelbore command; give it without `--`",
+                entry.manifest.name
+            ),
+            format!("steelbore {}", entry.manifest.name),
+            command,
+        ),
         Some(entry) => AppError::new(
             ErrorCode::FeatureUnavailable,
             format!(
@@ -401,6 +411,8 @@ mod tests {
         assert_eq!(status("steelbore", &["frobnicate"]), ExitStatus::Usage);
         assert_eq!(status("steelbore", &[]), ExitStatus::Usage);
         assert_eq!(status("steelbore-nope", &[]), ExitStatus::NotFound);
+        // `--` keeps clap from matching a builtin; that is a usage error.
+        assert_eq!(status("steelbore", &["--", "describe"]), ExitStatus::Usage);
         assert_eq!(
             status("steelbore", &["--version", "--fields", "nope"]),
             ExitStatus::Usage
