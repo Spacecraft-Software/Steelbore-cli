@@ -131,6 +131,11 @@ impl Probe for ProcessProbe {
                     return Err(too_slow());
                 }
                 Ok(false) => thread::sleep(Duration::from_millis(10)),
+                // Reaped by the kernel already (an inherited `SIGCHLD`
+                // ignore): its ID is free, so nothing may be signalled.
+                Err(e) if already_reaped(&e) => {
+                    return Err(format!("cannot wait for `{program}`: {e}"));
+                }
                 Err(e) => {
                     stop(&mut child, true);
                     return Err(format!("cannot wait for `{program}`: {e}"));
@@ -184,6 +189,19 @@ fn has_exited(child: &mut std::process::Child) -> std::io::Result<bool> {
     #[cfg(not(target_os = "linux"))]
     {
         child.try_wait().map(|status| status.is_some())
+    }
+}
+
+/// Whether a wait failed because the tool was already reaped (`ECHILD`).
+fn already_reaped(err: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        err.raw_os_error() == Some(rustix::io::Errno::CHILD.raw_os_error())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = err;
+        false
     }
 }
 

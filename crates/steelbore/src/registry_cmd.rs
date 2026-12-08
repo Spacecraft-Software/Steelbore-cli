@@ -124,11 +124,13 @@ fn examples(cmd: &clap::Command) -> Vec<String> {
 fn parameters(cmd: &clap::Command) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
-    // `--help` and `--version` are answered by clap, never passed on.
-    for arg in cmd
-        .get_arguments()
-        .filter(|a| !matches!(a.get_action(), ArgAction::Help | ArgAction::Version))
-    {
+    // `--help` and `--version` answer in place of the command, so they are
+    // not its parameters. steelbore's `--version` is a plain flag that
+    // `main` checks first, so it is left out by name.
+    for arg in cmd.get_arguments().filter(|a| {
+        !matches!(a.get_action(), ArgAction::Help | ArgAction::Version)
+            && a.get_id().as_str() != "version"
+    }) {
         let id = arg.get_id().as_str();
         let many = matches!(arg.get_action(), ArgAction::Append)
             || arg.get_num_args().is_some_and(|n| n.max_values() > 1);
@@ -627,6 +629,20 @@ mod tests {
                 m.name
             );
         }
+    }
+
+    /// A builtin's parameters carry the global flags it accepts, but not
+    /// `--help` or `--version`, which answer in place of the command.
+    #[test]
+    fn parameters_include_globals_but_not_help_or_version() {
+        let (_, cmd) = super::leaves()
+            .into_iter()
+            .find(|(name, _)| name == "command list")
+            .expect("command list");
+        let params = super::parameters(&cmd);
+        let props = params["properties"].as_object().expect("properties");
+        assert!(props.contains_key("all") && props.contains_key("json"));
+        assert!(!props.contains_key("help") && !props.contains_key("version"));
     }
 
     /// Verifies: SBC-SRS-023, SBC-SRS-024
