@@ -546,7 +546,7 @@ pub fn describe(registry: &Registry, probe: &dyn Probe, command: &str) -> Reply 
         "output_formats": steelbore_core::Format::ALL.map(steelbore_core::Format::name),
         "mcp_available": false,
         "schema_command": format!("{TOOL} schema"),
-        "context_files": ["CLAUDE.md", "AGENTS.md", "SKILL.md", "CONTRIBUTING.md"],
+        "context_files": ["AGENTS.md", "SKILL.md", "CONTRIBUTING.md"],
     });
     Reply {
         data,
